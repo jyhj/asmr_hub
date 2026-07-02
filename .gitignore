@@ -1,0 +1,14 @@
+.venv/
+.idea/
+__pycache__/
+*.pyc
+*.sqlite3
+data/logs/*.log
+data/jobs/*
+data/browser_state/*.json
+backend/staticfiles/
+frontend/node_modules/
+frontend/dist/
+.env
+.env.local
+.idea

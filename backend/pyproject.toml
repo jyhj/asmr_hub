@@ -1,0 +1,19 @@
+[project]
+name = "asmr-hub-backend"
+version = "0.1.0"
+description = "Local ASMR Hub backend"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.2,<6",
+    "djangorestframework>=3.15",
+    "django-cors-headers>=4.4",
+    "djangorestframework-stubs>=3.17.0",
+]
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["asmr_hub*", "apps*"]

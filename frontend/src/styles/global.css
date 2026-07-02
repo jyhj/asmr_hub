@@ -1,0 +1,447 @@
+:root {
+  color: #202123;
+  background: #f6f4ef;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button:disabled {
+  cursor: progress;
+  opacity: 0.64;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  background: #222831;
+  color: #f8f6f0;
+  padding: 24px 18px;
+}
+
+.brand {
+  font-size: 22px;
+  font-weight: 750;
+  margin-bottom: 28px;
+}
+
+nav {
+  display: grid;
+  gap: 6px;
+}
+
+.navItem {
+  width: 100%;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.navItem.active,
+.navItem:hover {
+  background: #3a414d;
+}
+
+.main {
+  padding: 28px;
+  display: grid;
+  align-content: start;
+  gap: 20px;
+}
+
+.topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 18px;
+}
+
+.topbar p,
+.sectionHeader p,
+.workCard p,
+.toolbar p,
+.placeholder p {
+  color: #62656a;
+  margin-top: 6px;
+}
+
+.status {
+  border-radius: 999px;
+  padding: 8px 12px;
+  background: #ede5d5;
+  color: #6b5636;
+  min-width: 74px;
+  text-align: center;
+}
+
+.status.ok {
+  background: #dceede;
+  color: #23603a;
+}
+
+.grid {
+  display: grid;
+  gap: 14px;
+}
+
+.stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.roadmap {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.panel {
+  background: #ffffff;
+  border: 1px solid #ded9cf;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgb(30 32 35 / 6%);
+}
+
+.metric {
+  padding: 15px;
+  display: grid;
+  gap: 8px;
+}
+
+.metric span,
+.eyebrow {
+  color: #7b6c58;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.metric strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lookupPanel {
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.sectionHeader {
+  display: flex;
+  justify-content: space-between;
+}
+
+.lookupRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.lookupRow input {
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+  min-height: 42px;
+  padding: 0 12px;
+}
+
+.lookupRow button {
+  border: 0;
+  border-radius: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  background: #2f6f73;
+  color: white;
+  cursor: pointer;
+}
+
+.errorBox {
+  white-space: pre-wrap;
+  background: #fff0f0;
+  color: #8d2525;
+  border: 1px solid #edc5c5;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 0;
+}
+
+.workCard {
+  border: 1px solid #e5ded4;
+  border-radius: 8px;
+  padding: 14px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.asButton {
+  width: 100%;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px;
+  border-bottom: 1px solid #e7e1d8;
+}
+
+.toolbarActions {
+  display: flex;
+  gap: 8px;
+}
+
+.toolbar input,
+.settingRow input {
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 0 10px;
+  min-width: 220px;
+}
+
+.toolbar button,
+.settingRow button,
+.detailMain button,
+.settingsPanel > .toolbar button {
+  border: 0;
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 0 12px;
+  background: #2f6f73;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tablePanel {
+  overflow: hidden;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  border-bottom: 1px solid #eee8df;
+  padding: 12px 18px;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  color: #756b5e;
+  font-size: 12px;
+  text-transform: uppercase;
+  background: #fbfaf7;
+}
+
+tbody tr {
+  cursor: pointer;
+}
+
+tbody tr:hover {
+  background: #f6f3ee;
+}
+
+.detailLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+}
+
+.detailMain,
+.inspector,
+.settingsPanel,
+.placeholder {
+  padding: 0;
+  overflow: hidden;
+}
+
+.definitionGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  border-top: 1px solid #f0ebe3;
+}
+
+.definitionGrid div {
+  padding: 18px;
+  border-right: 1px solid #f0ebe3;
+}
+
+.definitionGrid dt {
+  color: #7b6c58;
+  font-size: 12px;
+  margin-bottom: 7px;
+}
+
+.definitionGrid dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.inspector {
+  padding: 18px;
+}
+
+.statusLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #eee8df;
+  padding: 12px 0;
+}
+
+.statusLine span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #4e555f;
+}
+
+.settingsList {
+  display: grid;
+}
+
+.settingRow {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid #eee8df;
+}
+
+.settingRow span {
+  color: #4e555f;
+}
+
+.settingRow input {
+  min-width: 0;
+  width: 100%;
+}
+
+.codeBox {
+  margin: 18px;
+  padding: 14px;
+  border-radius: 8px;
+  background: #20242b;
+  color: #f4f1e8;
+  overflow: auto;
+}
+
+.placeholder {
+  padding: 24px;
+}
+
+.workCard h3 {
+  margin-top: 4px;
+}
+
+.workMeta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.workMeta span {
+  background: #f2efe8;
+  border-radius: 999px;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+
+.roadmapCard {
+  padding: 16px;
+}
+
+.roadmapCard ul {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  color: #4d5157;
+}
+
+.roadmapCard li + li {
+  margin-top: 7px;
+}
+
+@media (max-width: 980px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .stats,
+  .roadmap,
+  .detailLayout,
+  .definitionGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .toolbar,
+  .toolbarActions,
+  .settingRow {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .topbar,
+  .workCard {
+    flex-direction: column;
+  }
+}

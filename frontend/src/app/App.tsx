@@ -1,0 +1,336 @@
+import {
+  Activity,
+  ArrowRight,
+  CheckCircle2,
+  Database,
+  Download,
+  FolderTree,
+  Languages,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldAlert
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { getJson, patchJson, postJson } from "../api/client";
+
+type Page = "Dashboard" | "Works" | "Work Detail" | "Baidu" | "Downloads" | "Translations" | "Jobs" | "Settings";
+type Health = { status: string; service: string };
+type HubSettings = Record<string, string>;
+type ProjectHealth = Record<string, Record<string, unknown>>;
+type Work = {
+  id: number;
+  product_id: string;
+  title: string;
+  maker: string;
+  release_date: string | null;
+  content_type: string;
+  dlsite_url: string;
+};
+type WorkOverview = {
+  work: Work;
+  summary: {
+    source_candidates: number;
+    baidu_matches: number;
+    downloads: number;
+    translations: number;
+    needs_review: number;
+  };
+  sources: unknown[];
+  baidu: { matches: unknown[]; organized: boolean };
+  downloads: unknown[];
+  translations: unknown[];
+  review: unknown[];
+};
+
+const nav = [
+  [Activity, "Dashboard"],
+  [Search, "Works"],
+  [FolderTree, "Baidu"],
+  [Download, "Downloads"],
+  [Languages, "Translations"],
+  [Database, "Jobs"],
+  [Settings, "Settings"]
+] as const;
+
+export function App() {
+  const [page, setPage] = useState<Page>("Dashboard");
+  const [health, setHealth] = useState<Health | null>(null);
+  const [settings, setSettings] = useState<HubSettings>({});
+  const [productId, setProductId] = useState("RJ01234567");
+  const [works, setWorks] = useState<Work[]>([]);
+  const [selectedWorkId, setSelectedWorkId] = useState<number | null>(null);
+  const [overview, setOverview] = useState<WorkOverview | null>(null);
+  const [projectHealth, setProjectHealth] = useState<ProjectHealth | null>(null);
+  const [error, setError] = useState<string>("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    getJson<Health>("/api/health/").then(setHealth).catch((err) => setError(String(err)));
+    refreshSettings();
+    refreshWorks();
+  }, []);
+
+  async function refreshSettings() {
+    const result = await getJson<HubSettings>("/api/settings/");
+    setSettings(result);
+  }
+
+  async function refreshWorks(query = "") {
+    const suffix = query ? `?q=${encodeURIComponent(query)}` : "";
+    const result = await getJson<Work[]>(`/api/works/${suffix}`);
+    setWorks(result);
+  }
+
+  async function lookupWork() {
+    setBusy(true);
+    setError("");
+    try {
+      const work = await postJson<Work>("/api/works/lookup/", { product_id: productId });
+      await refreshWorks();
+      await openWork(work.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openWork(id: number) {
+    setSelectedWorkId(id);
+    setPage("Work Detail");
+    setOverview(null);
+    const result = await getJson<WorkOverview>(`/api/works/${id}/overview/`);
+    setOverview(result);
+  }
+
+  async function checkProjects() {
+    setBusy(true);
+    try {
+      const result = await getJson<ProjectHealth>("/api/settings/check-projects/");
+      setProjectHealth(result);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateSetting(key: string, value: string) {
+    const result = await patchJson<{ settings: HubSettings }>("/api/settings/", { [key]: value });
+    setSettings(result.settings);
+  }
+
+  return (
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">ASMR Hub</div>
+        <nav>
+          {nav.map(([Icon, label]) => (
+            <button className={page === label ? "navItem active" : "navItem"} key={label} onClick={() => setPage(label)}>
+              <Icon size={18} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+      </aside>
+      <main className="main">
+        <header className="topbar">
+          <div>
+            <p className="eyebrow">Local workspace</p>
+            <h1>{page}</h1>
+          </div>
+          <div className={health?.status === "ok" ? "status ok" : "status"}>{health?.status ?? "offline"}</div>
+        </header>
+
+        {error ? <pre className="errorBox">{error}</pre> : null}
+
+        {page === "Dashboard" ? (
+          <Dashboard
+            settings={settings}
+            productId={productId}
+            setProductId={setProductId}
+            lookupWork={lookupWork}
+            busy={busy}
+            latestWork={overview?.work ?? null}
+            openLatest={() => selectedWorkId && openWork(selectedWorkId)}
+          />
+        ) : null}
+        {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} /> : null}
+        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} /> : null}
+        {page === "Settings" ? (
+          <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
+        ) : null}
+        {page === "Baidu" ? <Placeholder title="Baidu 整理" text="下一阶段接入 remote-asmr-plan、review 和 execute 审计。" /> : null}
+        {page === "Downloads" ? <Placeholder title="下载中心" text="下一阶段接入 asmr.one 和 north-plus 下载任务。" /> : null}
+        {page === "Translations" ? <Placeholder title="翻译中心" text="等待 WhisperX headless CLI 后接入转写、翻译和字幕输出。" /> : null}
+        {page === "Jobs" ? <Placeholder title="任务中心" text="下一阶段实现 worker、日志查看、取消和重试。" /> : null}
+      </main>
+    </div>
+  );
+}
+
+function Dashboard({
+  settings,
+  productId,
+  setProductId,
+  lookupWork,
+  busy,
+  latestWork,
+  openLatest
+}: {
+  settings: HubSettings;
+  productId: string;
+  setProductId: (value: string) => void;
+  lookupWork: () => void;
+  busy: boolean;
+  latestWork: Work | null;
+  openLatest: () => void;
+}) {
+  return (
+    <>
+      <section className="grid stats">
+        <Metric label="Baidu Root" value={settings.default_remote_root ?? "/同人ASMR"} />
+        <Metric label="Anime Backup" value={settings.anime_backup_root ?? "not configured"} />
+        <Metric label="Crawler" value={settings.crawler_project_root ?? "not configured"} />
+        <Metric label="WhisperX" value={settings.whisperx_project_root ?? "not configured"} />
+      </section>
+
+      <section className="panel lookupPanel">
+        <div className="sectionHeader">
+          <div>
+            <h2>RJ 查询</h2>
+            <p>通过 anime-backup-desktop 查询 DLsite 元数据，并在 ASMR Hub 建立作品记录。</p>
+          </div>
+        </div>
+        <div className="lookupRow">
+          <input value={productId} onChange={(event) => setProductId(event.target.value)} />
+          <button onClick={lookupWork} disabled={busy}>{busy ? "查询中" : "查询"}</button>
+        </div>
+        {latestWork ? (
+          <button className="workCard asButton" onClick={openLatest}>
+            <div>
+              <span className="eyebrow">{latestWork.product_id}</span>
+              <h3>{latestWork.title}</h3>
+              <p>{latestWork.maker || "Unknown maker"}</p>
+            </div>
+            <ArrowRight size={18} />
+          </button>
+        ) : null}
+      </section>
+
+      <section className="grid roadmap">
+        <Roadmap title="Baidu Plan" items={["Scan /同人ASMR", "Import dry-run plan", "Review conflicts", "Execute with confirmation"]} />
+        <Roadmap title="Source Discovery" items={["asmr.one lookup", "north-plus search", "Thread inspection", "Candidate ranking"]} />
+        <Roadmap title="Translation" items={["Select audio", "Create WhisperX task", "Export subtitles", "Attach outputs to work"]} />
+      </section>
+    </>
+  );
+}
+
+function WorksPage({ works, refreshWorks, openWork }: { works: Work[]; refreshWorks: (query?: string) => void; openWork: (id: number) => void }) {
+  const [query, setQuery] = useState("");
+  return (
+    <section className="panel tablePanel">
+      <div className="toolbar">
+        <div>
+          <h2>作品库</h2>
+          <p>按 RJ、标题或 maker 搜索已入库作品。</p>
+        </div>
+        <div className="toolbarActions">
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="RJ / title / maker" />
+          <button onClick={() => refreshWorks(query)}><Search size={16} />搜索</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>RJ</th><th>标题</th><th>Maker</th><th>发售日</th><th>类型</th></tr>
+        </thead>
+        <tbody>
+          {works.map((work) => (
+            <tr key={work.id} onClick={() => openWork(work.id)}>
+              <td>{work.product_id}</td><td>{work.title}</td><td>{work.maker || "-"}</td><td>{work.release_date || "-"}</td><td>{work.content_type || "-"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function WorkDetailPage({ overview, selectedWorkId, refresh }: { overview: WorkOverview | null; selectedWorkId: number | null; refresh: () => void }) {
+  if (!selectedWorkId) return <Placeholder title="未选择作品" text="请从 Dashboard 查询 RJ，或从 Works 列表打开作品。" />;
+  if (!overview) return <Placeholder title="加载中" text="正在读取作品聚合状态。" />;
+  const { work, summary } = overview;
+  return (
+    <div className="detailLayout">
+      <section className="detailMain panel">
+        <div className="toolbar">
+          <div><p className="eyebrow">{work.product_id}</p><h2>{work.title}</h2><p>{work.maker || "Unknown maker"}</p></div>
+          <button onClick={refresh}><RefreshCw size={16} />刷新</button>
+        </div>
+        <dl className="definitionGrid">
+          <div><dt>发售日</dt><dd>{work.release_date || "-"}</dd></div>
+          <div><dt>内容类型</dt><dd>{work.content_type || "-"}</dd></div>
+          <div><dt>DLsite</dt><dd>{work.dlsite_url ? <a href={work.dlsite_url} target="_blank">打开页面</a> : "-"}</dd></div>
+        </dl>
+      </section>
+      <aside className="inspector panel">
+        <h2>聚合状态</h2>
+        <StatusLine label="来源候选" value={summary.source_candidates} />
+        <StatusLine label="Baidu 匹配" value={summary.baidu_matches} />
+        <StatusLine label="下载任务" value={summary.downloads} />
+        <StatusLine label="翻译任务" value={summary.translations} />
+        <StatusLine label="Review" value={summary.needs_review} warn />
+      </aside>
+    </div>
+  );
+}
+
+function SettingsPage({
+  settings,
+  updateSetting,
+  projectHealth,
+  checkProjects,
+  busy
+}: {
+  settings: HubSettings;
+  updateSetting: (key: string, value: string) => void;
+  projectHealth: ProjectHealth | null;
+  checkProjects: () => void;
+  busy: boolean;
+}) {
+  const keys = ["anime_backup_root", "crawler_project_root", "whisperx_project_root", "default_remote_root"];
+  return (
+    <section className="panel settingsPanel">
+      <div className="toolbar">
+        <div><h2>设置</h2><p>本机项目路径和默认远程目录。</p></div>
+        <button onClick={checkProjects} disabled={busy}><CheckCircle2 size={16} />检查项目</button>
+      </div>
+      <div className="settingsList">
+        {keys.map((key) => <SettingInput key={key} name={key} value={settings[key] ?? ""} onSave={(value) => updateSetting(key, value)} />)}
+      </div>
+      {projectHealth ? <pre className="codeBox">{JSON.stringify(projectHealth, null, 2)}</pre> : null}
+    </section>
+  );
+}
+
+function SettingInput({ name, value, onSave }: { name: string; value: string; onSave: (value: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return <label className="settingRow"><span>{name}</span><input value={draft} onChange={(event) => setDraft(event.target.value)} /><button onClick={() => onSave(draft)}>保存</button></label>;
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return <div className="metric panel"><span>{label}</span><strong title={value}>{value}</strong></div>;
+}
+
+function Roadmap({ title, items }: { title: string; items: string[] }) {
+  return <div className="panel roadmapCard"><h2>{title}</h2><ul>{items.map((item) => <li key={item}>{item}</li>)}</ul></div>;
+}
+
+function StatusLine({ label, value, warn = false }: { label: string; value: number; warn?: boolean }) {
+  return <div className="statusLine"><span>{warn ? <ShieldAlert size={15} /> : null}{label}</span><strong>{value}</strong></div>;
+}
+
+function Placeholder({ title, text }: { title: string; text: string }) {
+  return <section className="panel placeholder"><h2>{title}</h2><p>{text}</p></section>;
+}
