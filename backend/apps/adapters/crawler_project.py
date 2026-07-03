@@ -21,4 +21,5 @@ class CrawlerProjectAdapter:
         return run_command(command, cwd=self.root, timeout=120).json()
 
     def north_plus_search(self, query: str, max_pages: int = 3) -> dict[str, Any]:
-        return {"status": "not_implemented", "query": query, "max_pages": max_pages}
+        command = ["uv", "run", "python", "main.py", "north-plus-search", query, "--max-results", str(max_pages), "--json"]
+        return run_command(command, cwd=self.root, timeout=120).json()

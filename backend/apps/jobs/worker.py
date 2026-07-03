@@ -79,11 +79,18 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
         if not query:
             raise ValueError("query is required")
         _append_log(log_path, f"Search north-plus: {query}")
-        return CrawlerProjectAdapter(current.get("crawler_project_root")).north_plus_search(query)
+        result = CrawlerProjectAdapter(current.get("crawler_project_root")).north_plus_search(query)
+        _upsert_source_candidate(job, result)
+        return result
     raise ValueError(f"Unsupported job_type: {job.job_type}")
 
 
 def _upsert_source_candidate(job: Job, result: dict[str, Any]) -> None:
+    if isinstance(result.get("results"), list):
+        for item in result["results"]:
+            if isinstance(item, dict):
+                _upsert_source_candidate(job, {**item, "status": "found", "source": result.get("source")})
+        return
     if result.get("status") != "found" or not result.get("url"):
         return
     work = None
