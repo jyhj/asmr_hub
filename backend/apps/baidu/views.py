@@ -7,6 +7,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from apps.adapters.anime_backup import AnimeBackupAdapter
+from apps.audit.models import AuditEvent
 from apps.baidu.models import OrganizePlan, OrganizePlanItem
 from apps.baidu.serializers import OrganizePlanItemSerializer, OrganizePlanSerializer
 from apps.jobs.models import Job
@@ -67,3 +68,41 @@ def create_remote_plan(request):
         params["limit"] = limit
     job = Job.objects.create(job_type="baidu_remote_plan", params_json=params)
     return Response(JobSerializer(job).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+def apply_remote_plan(request, pk: int):
+    if not isinstance(request.data, dict):
+        return Response({"error": "payload must be an object"}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        plan = OrganizePlan.objects.get(pk=pk)
+    except OrganizePlan.DoesNotExist:
+        return Response({"error": "plan not found"}, status=status.HTTP_404_NOT_FOUND)
+    files = plan.summary_json.get("files") if isinstance(plan.summary_json.get("files"), dict) else {}
+    plan_path = str(files.get("jsonl") or "")
+    if not plan_path:
+        return Response({"error": "plan jsonl path missing"}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        raw_limit = request.data.get("limit")
+        limit = int(raw_limit) if raw_limit not in {None, ""} else None
+    except (TypeError, ValueError):
+        return Response({"error": "limit must be a number"}, status=status.HTTP_400_BAD_REQUEST)
+
+    execute = bool(request.data.get("execute"))
+    risk_level = "high" if execute else "medium"
+    expected = f"EXECUTE BAIDU PLAN {plan.id}"
+    if execute and str(request.data.get("confirm_text") or "") != expected:
+        return Response({"error": f"confirm_text must be: {expected}"}, status=status.HTTP_400_BAD_REQUEST)
+
+    audit = AuditEvent.objects.create(
+        event_type="baidu_remote_apply",
+        risk_level=risk_level,
+        summary=f"{'Execute' if execute else 'Dry-run'} Baidu remote plan #{plan.id}",
+        params_json={"plan_id": plan.id, "plan_path": plan_path, "execute": execute, "limit": limit},
+        confirmed_by_user=execute,
+    )
+    job = Job.objects.create(
+        job_type="baidu_remote_apply",
+        params_json={"plan_id": plan.id, "plan_path": plan_path, "execute": execute, "limit": limit, "audit_id": audit.id},
+    )
+    return Response({"job": JobSerializer(job).data, "audit_id": audit.id}, status=status.HTTP_201_CREATED)

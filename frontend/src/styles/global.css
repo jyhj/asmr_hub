@@ -478,6 +478,35 @@ tbody tr:hover {
   color: #fff;
 }
 
+.applyBox {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.applyBox input {
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  min-width: 0;
+}
+
+.applyBox button {
+  border: 0;
+  border-radius: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  background: #2f6f73;
+  color: #fff;
+  cursor: pointer;
+}
+
+.applyBox .dangerButton {
+  background: #9a3b32;
+}
+
 .detailTableWrap {
   margin-top: 12px;
   overflow: auto;
@@ -564,7 +593,8 @@ tbody tr:hover {
   .toolbar,
   .toolbarActions,
   .settingRow,
-  .planForm {
+  .planForm,
+  .applyBox {
     display: grid;
     grid-template-columns: 1fr;
   }

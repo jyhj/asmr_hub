@@ -206,6 +206,13 @@ export function App() {
     setPage("Jobs");
   }
 
+  async function applyBaiduPlan(planId: number, params: Record<string, unknown>) {
+    await postJson<{ job: Job; audit_id: number }>(`/api/baidu/plans/${planId}/apply/`, params);
+    await refreshJobs();
+    await refreshBaiduPlans();
+    setPage("Jobs");
+  }
+
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -248,7 +255,7 @@ export function App() {
         {page === "Settings" ? (
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
-        {page === "Baidu" ? <BaiduPage plans={baiduPlans} selectedPlan={selectedBaiduPlan} refresh={refreshBaiduPlans} openPlan={openBaiduPlan} createPlan={createBaiduPlan} defaultRemoteRoot={settings.default_remote_root ?? "/同人ASMR"} /> : null}
+        {page === "Baidu" ? <BaiduPage plans={baiduPlans} selectedPlan={selectedBaiduPlan} refresh={refreshBaiduPlans} openPlan={openBaiduPlan} createPlan={createBaiduPlan} applyPlan={applyBaiduPlan} defaultRemoteRoot={settings.default_remote_root ?? "/同人ASMR"} /> : null}
         {page === "Downloads" ? <Placeholder title="下载中心" text="下一阶段接入 asmr.one 和 north-plus 下载任务。" /> : null}
         {page === "Translations" ? <Placeholder title="翻译中心" text="等待 WhisperX headless CLI 后接入转写、翻译和字幕输出。" /> : null}
         {page === "Jobs" ? <JobsPage jobs={jobs} refreshJobs={refreshJobs} createJob={createJob} openJobLog={openJobLog} selectedJobLog={selectedJobLog} cancelJob={cancelJob} retryJob={retryJob} /> : null}
@@ -263,6 +270,7 @@ function BaiduPage({
   refresh,
   openPlan,
   createPlan,
+  applyPlan,
   defaultRemoteRoot
 }: {
   plans: BaiduPlan[];
@@ -270,6 +278,7 @@ function BaiduPage({
   refresh: () => void;
   openPlan: (planId: number, action?: string) => void;
   createPlan: (params: Record<string, unknown>) => void;
+  applyPlan: (planId: number, params: Record<string, unknown>) => void;
   defaultRemoteRoot: string;
 }) {
   const [listing, setListing] = useState("");
@@ -277,6 +286,7 @@ function BaiduPage({
   const [workers, setWorkers] = useState("20");
   const [includeNonAsmr, setIncludeNonAsmr] = useState(false);
   const [actionFilter, setActionFilter] = useState("");
+  const [confirmText, setConfirmText] = useState("");
   const actionCounts = selectedPlan?.plan.summary_json.summary as Record<string, number> | undefined;
   function filterPlan(action: string) {
     if (!selectedPlan) return;
@@ -319,6 +329,11 @@ function BaiduPage({
               {["", "move", "skip", "review"].map((action) => (
                 <button key={action || "all"} className={actionFilter === action ? "active" : ""} onClick={() => filterPlan(action)}>{action || "all"}</button>
               ))}
+            </div>
+            <div className="applyBox">
+              <button onClick={() => applyPlan(selectedPlan.plan.id, { execute: false })}>Dry-run apply</button>
+              <input value={confirmText} onChange={(event) => setConfirmText(event.target.value)} placeholder={`EXECUTE BAIDU PLAN ${selectedPlan.plan.id}`} />
+              <button className="dangerButton" onClick={() => applyPlan(selectedPlan.plan.id, { execute: true, confirm_text: confirmText })}>Execute</button>
             </div>
             <div className="detailTableWrap">
               <table className="compactTable">

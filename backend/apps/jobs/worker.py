@@ -10,6 +10,8 @@ from django.utils import timezone
 from apps.adapters.anime_backup import AnimeBackupAdapter
 from apps.adapters.crawler_project import CrawlerProjectAdapter
 from apps.adapters.whisperx import WhisperXAdapter
+from apps.audit.models import AuditEvent
+from apps.baidu.models import OrganizePlan
 from apps.baidu.services import import_remote_plan
 from apps.jobs.models import Job
 from apps.settings_app.views import get_hub_settings
@@ -84,6 +86,23 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
         )
         plan = import_remote_plan(result)
         return {**result, "plan_id": plan.id, "imported_items": plan.items.count()}
+    if job.job_type == "baidu_remote_apply":
+        plan_id = int(params.get("plan_id") or 0)
+        plan_path = str(params.get("plan_path") or "").strip()
+        if not plan_id or not plan_path:
+            raise ValueError("plan_id and plan_path are required")
+        output_dir = settings.DATA_DIR / "baidu" / "apply" / f"job-{job.id}"
+        execute = bool(params.get("execute"))
+        limit = params.get("limit")
+        _append_log(log_path, f"Apply Baidu remote ASMR plan #{plan_id}: execute={execute}")
+        result = AnimeBackupAdapter(current.get("anime_backup_root")).remote_asmr_apply(
+            plan_path=plan_path,
+            output_dir=str(output_dir),
+            execute=execute,
+            limit=int(limit) if limit is not None else None,
+        )
+        _finalize_baidu_apply(params, result)
+        return result
     if job.job_type == "asmr_one_search":
         query = str(params.get("query") or params.get("product_id") or "").strip()
         if not query:
@@ -101,6 +120,19 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
         _upsert_source_candidate(job, result)
         return result
     raise ValueError(f"Unsupported job_type: {job.job_type}")
+
+
+def _finalize_baidu_apply(params: dict[str, Any], result: dict[str, Any]) -> None:
+    plan = OrganizePlan.objects.filter(pk=params.get("plan_id")).first()
+    if plan is not None:
+        plan.status = "executed" if result.get("execute") else "dry_run_applied"
+        if result.get("execute"):
+            plan.executed_at = timezone.now()
+        plan.summary_json = {**plan.summary_json, "last_apply": result}
+        plan.save(update_fields=["status", "executed_at", "summary_json"])
+    audit_id = params.get("audit_id")
+    if audit_id:
+        AuditEvent.objects.filter(pk=audit_id).update(result_json=result)
 
 
 def _upsert_source_candidate(job: Job, result: dict[str, Any]) -> None:
