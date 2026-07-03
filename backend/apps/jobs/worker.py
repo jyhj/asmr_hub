@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+import traceback
+from pathlib import Path
+from typing import Any
+
+from django.conf import settings
+from django.utils import timezone
+
+from apps.adapters.anime_backup import AnimeBackupAdapter
+from apps.adapters.crawler_project import CrawlerProjectAdapter
+from apps.adapters.whisperx import WhisperXAdapter
+from apps.jobs.models import Job
+from apps.settings_app.views import get_hub_settings
+
+
+def run_next_job() -> Job | None:
+    job = Job.objects.filter(status="queued").order_by("created_at").first()
+    if job is None:
+        return None
+    run_job(job)
+    return job
+
+
+def run_job(job: Job) -> None:
+    log_path = _job_log_path(job)
+    job.status = "running"
+    job.started_at = timezone.now()
+    job.log_path = str(log_path)
+    job.progress = 0.0
+    job.save(update_fields=["status", "started_at", "log_path", "progress"])
+    try:
+        _append_log(log_path, f"Start job #{job.id}: {job.job_type}")
+        result = _dispatch_job(job, log_path)
+        job.status = "succeeded"
+        job.result_json = result
+        job.progress = 1.0
+        job.finished_at = timezone.now()
+        job.save(update_fields=["status", "result_json", "progress", "finished_at"])
+        _append_log(log_path, "Job succeeded")
+    except Exception as exc:
+        job.status = "failed"
+        job.error = str(exc)
+        job.finished_at = timezone.now()
+        job.save(update_fields=["status", "error", "finished_at"])
+        _append_log(log_path, "Job failed")
+        _append_log(log_path, traceback.format_exc())
+
+
+def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
+    params = job.params_json or {}
+    current = get_hub_settings()
+    if job.job_type == "health_check":
+        return {"status": "ok", "checked_at": timezone.now().isoformat()}
+    if job.job_type == "project_health":
+        return {
+            "anime_backup": AnimeBackupAdapter(current.get("anime_backup_root")).health(),
+            "crawler_project": CrawlerProjectAdapter(current.get("crawler_project_root")).health(),
+            "whisperx": WhisperXAdapter(current.get("whisperx_project_root")).health(),
+        }
+    if job.job_type == "dlsite_lookup":
+        product_id = str(params.get("product_id") or "").strip()
+        if not product_id:
+            raise ValueError("product_id is required")
+        _append_log(log_path, f"Lookup DLsite metadata: {product_id}")
+        return AnimeBackupAdapter(current.get("anime_backup_root")).dlsite_lookup(product_id)
+    raise ValueError(f"Unsupported job_type: {job.job_type}")
+
+
+def _job_log_path(job: Job) -> Path:
+    log_dir = settings.DATA_DIR / "logs" / "jobs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    return log_dir / f"{job.id}.log"
+
+
+def _append_log(path: Path, message: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    timestamp = timezone.now().isoformat()
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(f"[{timestamp}] {message}\n")

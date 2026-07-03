@@ -42,6 +42,16 @@ type WorkOverview = {
   translations: unknown[];
   review: unknown[];
 };
+type Job = {
+  id: number;
+  job_type: string;
+  status: string;
+  progress: number;
+  error: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};
 
 const nav = [
   [Activity, "Dashboard"],
@@ -62,6 +72,8 @@ export function App() {
   const [selectedWorkId, setSelectedWorkId] = useState<number | null>(null);
   const [overview, setOverview] = useState<WorkOverview | null>(null);
   const [projectHealth, setProjectHealth] = useState<ProjectHealth | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [selectedJobLog, setSelectedJobLog] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [busy, setBusy] = useState(false);
 
@@ -69,6 +81,7 @@ export function App() {
     getJson<Health>("/api/health/").then(setHealth).catch((err) => setError(String(err)));
     refreshSettings();
     refreshWorks();
+    refreshJobs();
   }, []);
 
   async function refreshSettings() {
@@ -119,6 +132,21 @@ export function App() {
     setSettings(result.settings);
   }
 
+  async function refreshJobs() {
+    const result = await getJson<Job[]>("/api/jobs/");
+    setJobs(result);
+  }
+
+  async function createJob(jobType: string, params: Record<string, unknown> = {}) {
+    await postJson<Job>("/api/jobs/create/", { job_type: jobType, params });
+    await refreshJobs();
+  }
+
+  async function openJobLog(jobId: number) {
+    const result = await getJson<{ log: string }>(`/api/jobs/${jobId}/logs/`);
+    setSelectedJobLog(result.log || "");
+  }
+
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -162,7 +190,7 @@ export function App() {
         {page === "Baidu" ? <Placeholder title="Baidu 整理" text="下一阶段接入 remote-asmr-plan、review 和 execute 审计。" /> : null}
         {page === "Downloads" ? <Placeholder title="下载中心" text="下一阶段接入 asmr.one 和 north-plus 下载任务。" /> : null}
         {page === "Translations" ? <Placeholder title="翻译中心" text="等待 WhisperX headless CLI 后接入转写、翻译和字幕输出。" /> : null}
-        {page === "Jobs" ? <Placeholder title="任务中心" text="下一阶段实现 worker、日志查看、取消和重试。" /> : null}
+        {page === "Jobs" ? <JobsPage jobs={jobs} refreshJobs={refreshJobs} createJob={createJob} openJobLog={openJobLog} selectedJobLog={selectedJobLog} /> : null}
       </main>
     </div>
   );
@@ -313,6 +341,50 @@ function SettingsPage({
   );
 }
 
+function JobsPage({
+  jobs,
+  refreshJobs,
+  createJob,
+  openJobLog,
+  selectedJobLog
+}: {
+  jobs: Job[];
+  refreshJobs: () => void;
+  createJob: (jobType: string, params?: Record<string, unknown>) => void;
+  openJobLog: (jobId: number) => void;
+  selectedJobLog: string;
+}) {
+  return (
+    <div className="detailLayout">
+      <section className="panel tablePanel">
+        <div className="toolbar">
+          <div><h2>任务中心</h2><p>创建轻量任务，使用后端 worker 执行并查看日志。</p></div>
+          <div className="toolbarActions">
+            <button onClick={() => createJob("project_health")}><CheckCircle2 size={16} />项目检查</button>
+            <button onClick={refreshJobs}><RefreshCw size={16} />刷新</button>
+          </div>
+        </div>
+        <table>
+          <thead>
+            <tr><th>ID</th><th>类型</th><th>状态</th><th>进度</th><th>创建时间</th></tr>
+          </thead>
+          <tbody>
+            {jobs.map((job) => (
+              <tr key={job.id} onClick={() => openJobLog(job.id)}>
+                <td>#{job.id}</td><td>{job.job_type}</td><td>{job.status}</td><td>{Math.round(job.progress * 100)}%</td><td>{formatDate(job.created_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <aside className="inspector panel">
+        <h2>任务日志</h2>
+        <pre className="logBox">{selectedJobLog || "选择一个任务查看日志。Worker 命令：uv run python manage.py run_worker --once"}</pre>
+      </aside>
+    </div>
+  );
+}
+
 function SettingInput({ name, value, onSave }: { name: string; value: string; onSave: (value: string) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -333,4 +405,9 @@ function StatusLine({ label, value, warn = false }: { label: string; value: numb
 
 function Placeholder({ title, text }: { title: string; text: string }) {
   return <section className="panel placeholder"><h2>{title}</h2><p>{text}</p></section>;
+}
+
+function formatDate(value: string | null) {
+  if (!value) return "-";
+  return new Date(value).toLocaleString();
 }
