@@ -10,6 +10,7 @@ from django.utils import timezone
 from apps.adapters.anime_backup import AnimeBackupAdapter
 from apps.adapters.crawler_project import CrawlerProjectAdapter
 from apps.adapters.whisperx import WhisperXAdapter
+from apps.baidu.services import import_remote_plan
 from apps.jobs.models import Job
 from apps.settings_app.views import get_hub_settings
 from apps.sources.models import SourceCandidate
@@ -66,6 +67,23 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
             raise ValueError("product_id is required")
         _append_log(log_path, f"Lookup DLsite metadata: {product_id}")
         return AnimeBackupAdapter(current.get("anime_backup_root")).dlsite_lookup(product_id)
+    if job.job_type == "baidu_remote_plan":
+        output_dir = settings.DATA_DIR / "baidu" / "plans" / f"job-{job.id}"
+        listing = str(params.get("listing") or "").strip() or None
+        remote_root = str(params.get("remote_root") or current.get("default_remote_root") or "/同人ASMR")
+        workers = int(params.get("workers") or 20)
+        limit = params.get("limit")
+        _append_log(log_path, f"Create Baidu remote ASMR plan: {remote_root}")
+        result = AnimeBackupAdapter(current.get("anime_backup_root")).remote_asmr_plan(
+            listing=listing,
+            output_dir=str(output_dir),
+            remote_root=remote_root,
+            include_non_asmr=bool(params.get("include_non_asmr")),
+            limit=int(limit) if limit is not None else None,
+            workers=workers,
+        )
+        plan = import_remote_plan(result)
+        return {**result, "plan_id": plan.id, "imported_items": plan.items.count()}
     if job.job_type == "asmr_one_search":
         query = str(params.get("query") or params.get("product_id") or "").strip()
         if not query:

@@ -42,6 +42,7 @@ class AnimeBackupAdapter:
         output_dir: str,
         remote_root: str = "/同人ASMR",
         include_non_asmr: bool = False,
+        limit: int | None = None,
         workers: int = 20,
     ) -> dict[str, Any]:
         command = [
@@ -60,6 +61,8 @@ class AnimeBackupAdapter:
         ]
         if listing:
             command.extend(["--listing", listing])
+        if limit is not None:
+            command.extend(["--limit", str(limit)])
         if include_non_asmr:
             command.append("--include-non-asmr")
         return run_command(command, cwd=self.root, timeout=3600).json()

@@ -8,6 +8,7 @@ __pycache__/
 data/logs/*.log
 data/logs/jobs/*.log
 data/jobs/*
+data/baidu/*
 data/browser_state/*.json
 backend/staticfiles/
 frontend/node_modules/

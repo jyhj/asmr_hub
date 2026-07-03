@@ -236,6 +236,44 @@ h2 {
   gap: 8px;
 }
 
+.planForm {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.5fr) minmax(160px, 0.8fr) 110px auto auto;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid #e7e1d8;
+  align-items: center;
+}
+
+.planForm input {
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 0 10px;
+  min-width: 0;
+}
+
+.planForm button {
+  border: 0;
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 0 12px;
+  background: #2f6f73;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.checkboxRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #4d5358;
+  white-space: nowrap;
+}
+
 .toolbar input,
 .settingRow input {
   border: 1px solid #cfc7bb;
@@ -309,6 +347,10 @@ tbody tr:hover {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
   gap: 16px;
+}
+
+.wideDetail {
+  grid-template-columns: minmax(0, 1.5fr) minmax(340px, 0.7fr);
 }
 
 .detailMain,
@@ -393,6 +435,27 @@ tbody tr:hover {
   overflow: auto;
 }
 
+.miniList {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.miniItem {
+  border: 1px solid #eee8df;
+  border-radius: 8px;
+  padding: 10px;
+  display: grid;
+  gap: 4px;
+}
+
+.miniItem span,
+.miniItem p {
+  color: #62656a;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .logBox {
   margin: 14px 0 0;
   padding: 14px;
@@ -459,7 +522,8 @@ tbody tr:hover {
 
   .toolbar,
   .toolbarActions,
-  .settingRow {
+  .settingRow,
+  .planForm {
     display: grid;
     grid-template-columns: 1fr;
   }

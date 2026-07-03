@@ -52,6 +52,28 @@ type Job = {
   started_at: string | null;
   finished_at: string | null;
 };
+type BaiduPlan = {
+  id: number;
+  remote_root: string;
+  dry_run: boolean;
+  include_non_asmr: boolean;
+  status: string;
+  summary_json: Record<string, unknown>;
+  created_at: string;
+  item_count: number;
+};
+type BaiduPlanItem = {
+  id: number;
+  source_path: string;
+  target_path: string;
+  action: string;
+  reason: string;
+  product_id: string;
+  maker: string;
+  title: string;
+  release_date: string;
+};
+type BaiduPlanDetail = { plan: BaiduPlan; items: BaiduPlanItem[] };
 
 const nav = [
   [Activity, "Dashboard"],
@@ -73,6 +95,8 @@ export function App() {
   const [overview, setOverview] = useState<WorkOverview | null>(null);
   const [projectHealth, setProjectHealth] = useState<ProjectHealth | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [baiduPlans, setBaiduPlans] = useState<BaiduPlan[]>([]);
+  const [selectedBaiduPlan, setSelectedBaiduPlan] = useState<BaiduPlanDetail | null>(null);
   const [selectedJobLog, setSelectedJobLog] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -82,6 +106,7 @@ export function App() {
     refreshSettings();
     refreshWorks();
     refreshJobs();
+    refreshBaiduPlans();
   }, []);
 
   async function refreshSettings() {
@@ -164,6 +189,22 @@ export function App() {
     await refreshJobs();
   }
 
+  async function refreshBaiduPlans() {
+    const result = await getJson<BaiduPlan[]>("/api/baidu/plans/");
+    setBaiduPlans(result);
+  }
+
+  async function openBaiduPlan(planId: number) {
+    const result = await getJson<BaiduPlanDetail>(`/api/baidu/plans/${planId}/`);
+    setSelectedBaiduPlan(result);
+  }
+
+  async function createBaiduPlan(params: Record<string, unknown>) {
+    await postJson<Job>("/api/baidu/plans/create/", params);
+    await refreshJobs();
+    setPage("Jobs");
+  }
+
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -206,11 +247,79 @@ export function App() {
         {page === "Settings" ? (
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
-        {page === "Baidu" ? <Placeholder title="Baidu 整理" text="下一阶段接入 remote-asmr-plan、review 和 execute 审计。" /> : null}
+        {page === "Baidu" ? <BaiduPage plans={baiduPlans} selectedPlan={selectedBaiduPlan} refresh={refreshBaiduPlans} openPlan={openBaiduPlan} createPlan={createBaiduPlan} defaultRemoteRoot={settings.default_remote_root ?? "/同人ASMR"} /> : null}
         {page === "Downloads" ? <Placeholder title="下载中心" text="下一阶段接入 asmr.one 和 north-plus 下载任务。" /> : null}
         {page === "Translations" ? <Placeholder title="翻译中心" text="等待 WhisperX headless CLI 后接入转写、翻译和字幕输出。" /> : null}
         {page === "Jobs" ? <JobsPage jobs={jobs} refreshJobs={refreshJobs} createJob={createJob} openJobLog={openJobLog} selectedJobLog={selectedJobLog} cancelJob={cancelJob} retryJob={retryJob} /> : null}
       </main>
+    </div>
+  );
+}
+
+function BaiduPage({
+  plans,
+  selectedPlan,
+  refresh,
+  openPlan,
+  createPlan,
+  defaultRemoteRoot
+}: {
+  plans: BaiduPlan[];
+  selectedPlan: BaiduPlanDetail | null;
+  refresh: () => void;
+  openPlan: (planId: number) => void;
+  createPlan: (params: Record<string, unknown>) => void;
+  defaultRemoteRoot: string;
+}) {
+  const [listing, setListing] = useState("");
+  const [remoteRoot, setRemoteRoot] = useState(defaultRemoteRoot);
+  const [workers, setWorkers] = useState("20");
+  const [includeNonAsmr, setIncludeNonAsmr] = useState(false);
+  const actionCounts = selectedPlan?.plan.summary_json.summary as Record<string, number> | undefined;
+  return (
+    <div className="detailLayout wideDetail">
+      <section className="panel tablePanel">
+        <div className="toolbar">
+          <div><h2>Baidu 整理计划</h2><p>创建 remote-asmr-plan dry-run 任务，并导入计划条目供 review。</p></div>
+          <button onClick={refresh}><RefreshCw size={16} />刷新</button>
+        </div>
+        <div className="planForm">
+          <input value={listing} onChange={(event) => setListing(event.target.value)} placeholder="listing jsonl/txt 路径；留空则扫描远程目录" />
+          <input value={remoteRoot} onChange={(event) => setRemoteRoot(event.target.value)} placeholder="远程目录" />
+          <input value={workers} onChange={(event) => setWorkers(event.target.value)} placeholder="workers" />
+          <label className="checkboxRow"><input type="checkbox" checked={includeNonAsmr} onChange={(event) => setIncludeNonAsmr(event.target.checked)} />包含非 ASMR</label>
+          <button onClick={() => createPlan({ listing, remote_root: remoteRoot, workers: Number(workers) || 20, include_non_asmr: includeNonAsmr })}><FolderTree size={16} />创建计划任务</button>
+        </div>
+        <table>
+          <thead><tr><th>ID</th><th>状态</th><th>Root</th><th>条目</th><th>创建时间</th></tr></thead>
+          <tbody>
+            {plans.map((plan) => (
+              <tr key={plan.id} onClick={() => openPlan(plan.id)}>
+                <td>#{plan.id}</td><td>{plan.status}</td><td>{plan.remote_root}</td><td>{plan.item_count}</td><td>{formatDate(plan.created_at)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <aside className="inspector panel">
+        <h2>计划详情</h2>
+        {selectedPlan ? (
+          <>
+            <StatusLine label="Move" value={actionCounts?.move ?? 0} />
+            <StatusLine label="Skip" value={actionCounts?.skip ?? 0} />
+            <StatusLine label="Review" value={actionCounts?.review ?? 0} warn />
+            <div className="miniList">
+              {selectedPlan.items.slice(0, 12).map((item) => (
+                <div key={item.id} className="miniItem">
+                  <strong>{item.action}</strong>
+                  <span>{item.product_id || "-"}</span>
+                  <p>{item.source_path}</p>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : <p>选择一个计划查看条目。</p>}
+      </aside>
     </div>
   );
 }
