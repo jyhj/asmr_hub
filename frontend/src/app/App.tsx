@@ -194,8 +194,9 @@ export function App() {
     setBaiduPlans(result);
   }
 
-  async function openBaiduPlan(planId: number) {
-    const result = await getJson<BaiduPlanDetail>(`/api/baidu/plans/${planId}/`);
+  async function openBaiduPlan(planId: number, action = "") {
+    const suffix = action ? `?action=${encodeURIComponent(action)}` : "";
+    const result = await getJson<BaiduPlanDetail>(`/api/baidu/plans/${planId}/${suffix}`);
     setSelectedBaiduPlan(result);
   }
 
@@ -267,7 +268,7 @@ function BaiduPage({
   plans: BaiduPlan[];
   selectedPlan: BaiduPlanDetail | null;
   refresh: () => void;
-  openPlan: (planId: number) => void;
+  openPlan: (planId: number, action?: string) => void;
   createPlan: (params: Record<string, unknown>) => void;
   defaultRemoteRoot: string;
 }) {
@@ -275,7 +276,13 @@ function BaiduPage({
   const [remoteRoot, setRemoteRoot] = useState(defaultRemoteRoot);
   const [workers, setWorkers] = useState("20");
   const [includeNonAsmr, setIncludeNonAsmr] = useState(false);
+  const [actionFilter, setActionFilter] = useState("");
   const actionCounts = selectedPlan?.plan.summary_json.summary as Record<string, number> | undefined;
+  function filterPlan(action: string) {
+    if (!selectedPlan) return;
+    setActionFilter(action);
+    openPlan(selectedPlan.plan.id, action);
+  }
   return (
     <div className="detailLayout wideDetail">
       <section className="panel tablePanel">
@@ -294,7 +301,7 @@ function BaiduPage({
           <thead><tr><th>ID</th><th>状态</th><th>Root</th><th>条目</th><th>创建时间</th></tr></thead>
           <tbody>
             {plans.map((plan) => (
-              <tr key={plan.id} onClick={() => openPlan(plan.id)}>
+              <tr key={plan.id} onClick={() => { setActionFilter(""); openPlan(plan.id); }}>
                 <td>#{plan.id}</td><td>{plan.status}</td><td>{plan.remote_root}</td><td>{plan.item_count}</td><td>{formatDate(plan.created_at)}</td>
               </tr>
             ))}
@@ -308,14 +315,22 @@ function BaiduPage({
             <StatusLine label="Move" value={actionCounts?.move ?? 0} />
             <StatusLine label="Skip" value={actionCounts?.skip ?? 0} />
             <StatusLine label="Review" value={actionCounts?.review ?? 0} warn />
-            <div className="miniList">
-              {selectedPlan.items.slice(0, 12).map((item) => (
-                <div key={item.id} className="miniItem">
-                  <strong>{item.action}</strong>
-                  <span>{item.product_id || "-"}</span>
-                  <p>{item.source_path}</p>
-                </div>
+            <div className="segmented">
+              {["", "move", "skip", "review"].map((action) => (
+                <button key={action || "all"} className={actionFilter === action ? "active" : ""} onClick={() => filterPlan(action)}>{action || "all"}</button>
               ))}
+            </div>
+            <div className="detailTableWrap">
+              <table className="compactTable">
+                <thead><tr><th>动作</th><th>RJ</th><th>来源</th><th>目标/原因</th></tr></thead>
+                <tbody>
+                  {selectedPlan.items.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.action}</td><td>{item.product_id || "-"}</td><td>{item.source_path}</td><td>{item.target_path || item.reason || "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </>
         ) : <p>选择一个计划查看条目。</p>}

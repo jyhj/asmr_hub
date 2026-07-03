@@ -26,12 +26,16 @@ def baidu_status(_request):
 
 
 @api_view(["GET"])
-def plan_detail(_request, pk: int):
+def plan_detail(request, pk: int):
     try:
         plan = OrganizePlan.objects.get(pk=pk)
     except OrganizePlan.DoesNotExist:
         return Response({"error": "plan not found"}, status=status.HTTP_404_NOT_FOUND)
-    items = OrganizePlanItem.objects.filter(plan=plan).order_by("action", "source_path")[:500]
+    items = OrganizePlanItem.objects.filter(plan=plan).order_by("action", "source_path")
+    action = str(request.query_params.get("action") or "").strip()
+    if action:
+        items = items.filter(action=action)
+    items = items[:500]
     return Response(
         {
             "plan": OrganizePlanSerializer(plan).data,

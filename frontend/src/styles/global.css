@@ -456,6 +456,47 @@ tbody tr:hover {
   overflow-wrap: anywhere;
 }
 
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.segmented button {
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+  min-height: 34px;
+  background: #fff;
+  color: #394047;
+  cursor: pointer;
+}
+
+.segmented button.active {
+  background: #2f6f73;
+  border-color: #2f6f73;
+  color: #fff;
+}
+
+.detailTableWrap {
+  margin-top: 12px;
+  overflow: auto;
+  max-height: 560px;
+}
+
+.compactTable th,
+.compactTable td {
+  padding: 9px 10px;
+  font-size: 13px;
+  min-width: 90px;
+}
+
+.compactTable td:nth-child(3),
+.compactTable td:nth-child(4) {
+  min-width: 220px;
+  overflow-wrap: anywhere;
+}
+
 .logBox {
   margin: 14px 0 0;
   padding: 14px;
