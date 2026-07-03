@@ -5,6 +5,8 @@ from typing import Any
 
 from django.conf import settings
 
+from apps.adapters.runner import run_command
+
 
 class CrawlerProjectAdapter:
     def __init__(self, root: str | None = None) -> None:
@@ -12,10 +14,11 @@ class CrawlerProjectAdapter:
         self.root = Path(configured)
 
     def health(self) -> dict[str, Any]:
-        return {"root": str(self.root), "exists": self.root.exists()}
+        return {"root": str(self.root), "exists": self.root.exists(), "uv_lock_exists": (self.root / "uv.lock").exists()}
 
     def asmr_one_lookup(self, product_id: str) -> dict[str, Any]:
-        return {"status": "not_implemented", "product_id": product_id}
+        command = ["uv", "run", "python", "main.py", "asmr-lookup", product_id, "--json"]
+        return run_command(command, cwd=self.root, timeout=120).json()
 
     def north_plus_search(self, query: str, max_pages: int = 3) -> dict[str, Any]:
         return {"status": "not_implemented", "query": query, "max_pages": max_pages}

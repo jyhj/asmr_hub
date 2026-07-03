@@ -12,6 +12,8 @@ from apps.adapters.crawler_project import CrawlerProjectAdapter
 from apps.adapters.whisperx import WhisperXAdapter
 from apps.jobs.models import Job
 from apps.settings_app.views import get_hub_settings
+from apps.sources.models import SourceCandidate
+from apps.works.models import Work
 
 
 def run_next_job() -> Job | None:
@@ -69,7 +71,9 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
         if not query:
             raise ValueError("query is required")
         _append_log(log_path, f"Search asmr.one: {query}")
-        return CrawlerProjectAdapter(current.get("crawler_project_root")).asmr_one_lookup(query)
+        result = CrawlerProjectAdapter(current.get("crawler_project_root")).asmr_one_lookup(query)
+        _upsert_source_candidate(job, result)
+        return result
     if job.job_type == "north_plus_search":
         query = str(params.get("query") or params.get("product_id") or "").strip()
         if not query:
@@ -77,6 +81,27 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
         _append_log(log_path, f"Search north-plus: {query}")
         return CrawlerProjectAdapter(current.get("crawler_project_root")).north_plus_search(query)
     raise ValueError(f"Unsupported job_type: {job.job_type}")
+
+
+def _upsert_source_candidate(job: Job, result: dict[str, Any]) -> None:
+    if result.get("status") != "found" or not result.get("url"):
+        return
+    work = None
+    work_id = job.params_json.get("work_id")
+    if work_id:
+        work = Work.objects.filter(pk=work_id).first()
+    SourceCandidate.objects.update_or_create(
+        work=work,
+        source=str(result.get("source") or job.params_json.get("source") or "unknown"),
+        url=str(result["url"]),
+        defaults={
+            "title": str(result.get("title") or ""),
+            "maker_hint": str(result.get("circle_name") or ""),
+            "score": 1.0,
+            "status": "candidate",
+            "raw_json": result,
+        },
+    )
 
 
 def _job_log_path(job: Job) -> Path:
