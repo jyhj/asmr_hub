@@ -116,7 +116,8 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
         if not query:
             raise ValueError("query is required")
         _append_log(log_path, f"Search north-plus: {query}")
-        result = CrawlerProjectAdapter(current.get("crawler_project_root")).north_plus_search(query)
+        cookie_file = str(current.get("north_plus_browser_state") or "").strip() or None
+        result = CrawlerProjectAdapter(current.get("crawler_project_root")).north_plus_search(query, cookie_file=cookie_file)
         _upsert_source_candidate(job, result)
         return result
     raise ValueError(f"Unsupported job_type: {job.job_type}")

@@ -535,7 +535,7 @@ function SettingsPage({
   checkProjects: () => void;
   busy: boolean;
 }) {
-  const keys = ["anime_backup_root", "crawler_project_root", "whisperx_project_root", "default_remote_root"];
+  const keys = ["anime_backup_root", "crawler_project_root", "whisperx_project_root", "default_remote_root", "north_plus_browser_state"];
   return (
     <section className="panel settingsPanel">
       <div className="toolbar">

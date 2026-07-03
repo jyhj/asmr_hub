@@ -20,6 +20,8 @@ class CrawlerProjectAdapter:
         command = ["uv", "run", "python", "main.py", "asmr-lookup", product_id, "--json"]
         return run_command(command, cwd=self.root, timeout=120).json()
 
-    def north_plus_search(self, query: str, max_pages: int = 3) -> dict[str, Any]:
+    def north_plus_search(self, query: str, max_pages: int = 3, cookie_file: str | None = None) -> dict[str, Any]:
         command = ["uv", "run", "python", "main.py", "north-plus-search", query, "--max-results", str(max_pages), "--json"]
+        if cookie_file:
+            command.extend(["--cookie-file", cookie_file])
         return run_command(command, cwd=self.root, timeout=120).json()

@@ -92,4 +92,5 @@ ASMR_HUB = {
     "crawler_project_root": "F:\\crawler_project",
     "whisperx_project_root": "F:\\whisperx_pro_studio",
     "default_remote_root": "/同人ASMR",
+    "north_plus_browser_state": "",
 }
