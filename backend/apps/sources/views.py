@@ -32,6 +32,25 @@ def search_north_plus(request):
     return _create_source_search_job(request, source="north_plus", job_type="north_plus_search")
 
 
+@api_view(["POST"])
+def inspect_source(request, pk: int):
+    try:
+        source = SourceCandidate.objects.get(pk=pk)
+    except SourceCandidate.DoesNotExist:
+        return Response({"error": "source candidate not found"}, status=status.HTTP_404_NOT_FOUND)
+    if source.source != "north-plus":
+        return Response({"error": "only north-plus source inspection is supported"}, status=status.HTTP_400_BAD_REQUEST)
+    job = Job.objects.create(
+        job_type="north_plus_thread",
+        params_json={
+            "source_candidate_id": source.id,
+            "url": source.url,
+            "work_id": source.work_id,
+        },
+    )
+    return Response(JobSerializer(job).data, status=status.HTTP_201_CREATED)
+
+
 def _create_source_search_job(request, *, source: str, job_type: str):
     if not isinstance(request.data, dict):
         return Response({"error": "payload must be an object"}, status=status.HTTP_400_BAD_REQUEST)

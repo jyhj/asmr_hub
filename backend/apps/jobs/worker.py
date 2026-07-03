@@ -120,6 +120,16 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
         result = CrawlerProjectAdapter(current.get("crawler_project_root")).north_plus_search(query, cookie_file=cookie_file)
         _upsert_source_candidate(job, result)
         return result
+    if job.job_type == "north_plus_thread":
+        url = str(params.get("url") or "").strip()
+        source_candidate_id = params.get("source_candidate_id")
+        if not url or not source_candidate_id:
+            raise ValueError("url and source_candidate_id are required")
+        _append_log(log_path, f"Inspect north-plus thread: {url}")
+        cookie_file = str(current.get("north_plus_browser_state") or "").strip() or None
+        result = CrawlerProjectAdapter(current.get("crawler_project_root")).north_plus_thread(url, cookie_file=cookie_file)
+        _update_source_candidate_from_thread(int(source_candidate_id), result)
+        return result
     raise ValueError(f"Unsupported job_type: {job.job_type}")
 
 
@@ -162,6 +172,20 @@ def _upsert_source_candidate(job: Job, result: dict[str, Any]) -> None:
             "raw_json": result,
         },
     )
+
+
+def _update_source_candidate_from_thread(source_candidate_id: int, result: dict[str, Any]) -> None:
+    source = SourceCandidate.objects.filter(pk=source_candidate_id).first()
+    if source is None:
+        return
+    status = str(result.get("status") or "unknown")
+    source.status = "inspected" if status == "found" else status
+    source.requires_login = status == "requires_login"
+    source.requires_payment = bool(result.get("requires_payment"))
+    if result.get("title"):
+        source.title = str(result["title"])
+    source.raw_json = {**source.raw_json, "thread": result}
+    source.save(update_fields=["status", "requires_login", "requires_payment", "title", "raw_json", "updated_at"])
 
 
 def _job_log_path(job: Job) -> Path:

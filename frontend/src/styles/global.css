@@ -385,6 +385,36 @@ tbody tr:hover {
   overflow-wrap: anywhere;
 }
 
+.sourceList {
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid #f0ebe3;
+}
+
+.sourceItem {
+  border: 1px solid #eee8df;
+  border-radius: 8px;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.sourceItem div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sourceItem a,
+.sourceItem span,
+.emptyText {
+  color: #62656a;
+  overflow-wrap: anywhere;
+}
+
 .inspector {
   padding: 18px;
 }

@@ -36,11 +36,22 @@ type WorkOverview = {
     translations: number;
     needs_review: number;
   };
-  sources: unknown[];
+  sources: SourceCandidate[];
   baidu: { matches: unknown[]; organized: boolean };
   downloads: unknown[];
   translations: unknown[];
   review: unknown[];
+};
+type SourceCandidate = {
+  id: number;
+  source: string;
+  url: string;
+  title: string;
+  maker_hint: string;
+  score: number;
+  status: string;
+  requires_login: boolean;
+  requires_payment: boolean;
 };
 type Job = {
   id: number;
@@ -182,6 +193,12 @@ export function App() {
     setPage("Jobs");
   }
 
+  async function inspectSource(sourceId: number) {
+    await postJson<Job>(`/api/sources/${sourceId}/inspect/`, {});
+    await refreshJobs();
+    setPage("Jobs");
+  }
+
   async function openJobLog(jobId: number) {
     const result = await getJson<{ log: string }>(`/api/jobs/${jobId}/logs/`);
     setSelectedJobLog(result.log || "");
@@ -259,7 +276,7 @@ export function App() {
           />
         ) : null}
         {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} /> : null}
-        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} /> : null}
+        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} /> : null}
         {page === "Settings" ? (
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
@@ -483,12 +500,14 @@ function WorkDetailPage({
   overview,
   selectedWorkId,
   refresh,
-  createSourceSearch
+  createSourceSearch,
+  inspectSource
 }: {
   overview: WorkOverview | null;
   selectedWorkId: number | null;
   refresh: () => void;
   createSourceSearch: (source: "asmr-one" | "north-plus", workId: number) => void;
+  inspectSource: (sourceId: number) => void;
 }) {
   if (!selectedWorkId) return <Placeholder title="未选择作品" text="请从 Dashboard 查询 RJ，或从 Works 列表打开作品。" />;
   if (!overview) return <Placeholder title="加载中" text="正在读取作品聚合状态。" />;
@@ -509,6 +528,19 @@ function WorkDetailPage({
           <div><dt>内容类型</dt><dd>{work.content_type || "-"}</dd></div>
           <div><dt>DLsite</dt><dd>{work.dlsite_url ? <a href={work.dlsite_url} target="_blank">打开页面</a> : "-"}</dd></div>
         </dl>
+        <div className="sourceList">
+          <h3>来源候选</h3>
+          {overview.sources.length ? overview.sources.map((source) => (
+            <div className="sourceItem" key={source.id}>
+              <div>
+                <strong>{source.source}</strong>
+                <a href={source.url} target="_blank">{source.title || source.url}</a>
+                <span>{source.status}{source.requires_login ? " · requires login" : ""}{source.requires_payment ? " · requires payment" : ""}</span>
+              </div>
+              {source.source === "north-plus" ? <button onClick={() => inspectSource(source.id)}><Search size={16} />解析</button> : null}
+            </div>
+          )) : <p className="emptyText">暂无来源候选。</p>}
+        </div>
       </section>
       <aside className="inspector panel">
         <h2>聚合状态</h2>

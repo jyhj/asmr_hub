@@ -25,3 +25,9 @@ class CrawlerProjectAdapter:
         if cookie_file:
             command.extend(["--cookie-file", cookie_file])
         return run_command(command, cwd=self.root, timeout=120).json()
+
+    def north_plus_thread(self, url: str, cookie_file: str | None = None) -> dict[str, Any]:
+        command = ["uv", "run", "python", "main.py", "north-plus-thread", url, "--json"]
+        if cookie_file:
+            command.extend(["--cookie-file", cookie_file])
+        return run_command(command, cwd=self.root, timeout=120).json()
