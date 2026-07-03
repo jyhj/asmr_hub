@@ -12,7 +12,7 @@ from apps.adapters.crawler_project import CrawlerProjectAdapter
 from apps.adapters.whisperx import WhisperXAdapter
 from apps.audit.models import AuditEvent
 from apps.baidu.models import OrganizePlan
-from apps.baidu.services import import_remote_plan
+from apps.baidu.services import import_apply_results, import_remote_plan
 from apps.jobs.models import Job
 from apps.settings_app.views import get_hub_settings
 from apps.sources.models import SourceCandidate
@@ -124,11 +124,13 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
 
 def _finalize_baidu_apply(params: dict[str, Any], result: dict[str, Any]) -> None:
     plan = OrganizePlan.objects.filter(pk=params.get("plan_id")).first()
+    imported_results = 0
     if plan is not None:
+        imported_results = import_apply_results(plan, result)
         plan.status = "executed" if result.get("execute") else "dry_run_applied"
         if result.get("execute"):
             plan.executed_at = timezone.now()
-        plan.summary_json = {**plan.summary_json, "last_apply": result}
+        plan.summary_json = {**plan.summary_json, "last_apply": {**result, "imported_results": imported_results}}
         plan.save(update_fields=["status", "executed_at", "summary_json"])
     audit_id = params.get("audit_id")
     if audit_id:

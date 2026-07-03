@@ -73,7 +73,15 @@ type BaiduPlanItem = {
   title: string;
   release_date: string;
 };
-type BaiduPlanDetail = { plan: BaiduPlan; items: BaiduPlanItem[] };
+type BaiduApplyResult = {
+  id: number;
+  status: string;
+  source_path: string;
+  target_path: string;
+  error: string;
+  created_at: string;
+};
+type BaiduPlanDetail = { plan: BaiduPlan; items: BaiduPlanItem[]; apply_results: BaiduApplyResult[] };
 
 const nav = [
   [Activity, "Dashboard"],
@@ -288,6 +296,9 @@ function BaiduPage({
   const [actionFilter, setActionFilter] = useState("");
   const [confirmText, setConfirmText] = useState("");
   const actionCounts = selectedPlan?.plan.summary_json.summary as Record<string, number> | undefined;
+  const applyCounts = selectedPlan?.plan.summary_json.last_apply && typeof selectedPlan.plan.summary_json.last_apply === "object"
+    ? (selectedPlan.plan.summary_json.last_apply as { summary?: Record<string, number> }).summary
+    : undefined;
   function filterPlan(action: string) {
     if (!selectedPlan) return;
     setActionFilter(action);
@@ -325,6 +336,12 @@ function BaiduPage({
             <StatusLine label="Move" value={actionCounts?.move ?? 0} />
             <StatusLine label="Skip" value={actionCounts?.skip ?? 0} />
             <StatusLine label="Review" value={actionCounts?.review ?? 0} warn />
+            {applyCounts ? (
+              <div className="applySummary">
+                <strong>最近 Apply</strong>
+                {Object.entries(applyCounts).map(([status, count]) => <span key={status}>{status}: {count}</span>)}
+              </div>
+            ) : null}
             <div className="segmented">
               {["", "move", "skip", "review"].map((action) => (
                 <button key={action || "all"} className={actionFilter === action ? "active" : ""} onClick={() => filterPlan(action)}>{action || "all"}</button>
@@ -347,6 +364,20 @@ function BaiduPage({
                 </tbody>
               </table>
             </div>
+            {selectedPlan.apply_results.length ? (
+              <div className="detailTableWrap applyResultsWrap">
+                <table className="compactTable">
+                  <thead><tr><th>结果</th><th>来源</th><th>目标</th><th>错误</th></tr></thead>
+                  <tbody>
+                    {selectedPlan.apply_results.map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.status}</td><td>{item.source_path}</td><td>{item.target_path || "-"}</td><td>{item.error || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
           </>
         ) : <p>选择一个计划查看条目。</p>}
       </aside>

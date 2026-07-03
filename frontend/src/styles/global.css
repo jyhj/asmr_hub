@@ -507,10 +507,35 @@ tbody tr:hover {
   background: #9a3b32;
 }
 
+.applySummary {
+  border: 1px solid #eee8df;
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 12px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.applySummary strong {
+  width: 100%;
+}
+
+.applySummary span {
+  background: #f2efe8;
+  border-radius: 999px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
 .detailTableWrap {
   margin-top: 12px;
   overflow: auto;
   max-height: 560px;
+}
+
+.applyResultsWrap {
+  max-height: 300px;
 }
 
 .compactTable th,

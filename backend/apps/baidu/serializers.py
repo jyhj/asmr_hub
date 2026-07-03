@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
-from apps.baidu.models import OrganizePlan, OrganizePlanItem
+from apps.baidu.models import OrganizeApplyResult, OrganizePlan, OrganizePlanItem
 
 
 class OrganizePlanSerializer(serializers.ModelSerializer):
@@ -19,4 +19,10 @@ class OrganizePlanSerializer(serializers.ModelSerializer):
 class OrganizePlanItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrganizePlanItem
+        fields = "__all__"
+
+
+class OrganizeApplyResultSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrganizeApplyResult
         fields = "__all__"

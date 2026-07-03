@@ -8,8 +8,8 @@ from rest_framework.response import Response
 
 from apps.adapters.anime_backup import AnimeBackupAdapter
 from apps.audit.models import AuditEvent
-from apps.baidu.models import OrganizePlan, OrganizePlanItem
-from apps.baidu.serializers import OrganizePlanItemSerializer, OrganizePlanSerializer
+from apps.baidu.models import OrganizeApplyResult, OrganizePlan, OrganizePlanItem
+from apps.baidu.serializers import OrganizeApplyResultSerializer, OrganizePlanItemSerializer, OrganizePlanSerializer
 from apps.jobs.models import Job
 from apps.jobs.serializers import JobSerializer
 from apps.settings_app.views import get_hub_settings
@@ -37,10 +37,12 @@ def plan_detail(request, pk: int):
     if action:
         items = items.filter(action=action)
     items = items[:500]
+    apply_results = OrganizeApplyResult.objects.filter(plan=plan).order_by("-created_at", "status")[:200]
     return Response(
         {
             "plan": OrganizePlanSerializer(plan).data,
             "items": OrganizePlanItemSerializer(items, many=True).data,
+            "apply_results": OrganizeApplyResultSerializer(apply_results, many=True).data,
         }
     )
 

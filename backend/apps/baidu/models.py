@@ -43,3 +43,16 @@ class OrganizePlanItem(models.Model):
     release_date = models.CharField(max_length=32, blank=True)
     conflict_key = models.CharField(max_length=2048, blank=True)
     metadata_json = models.JSONField(default=dict, blank=True)
+
+
+class OrganizeApplyResult(models.Model):
+    plan = models.ForeignKey(OrganizePlan, on_delete=models.CASCADE, related_name="apply_results")
+    status = models.CharField(max_length=64, db_index=True)
+    source_path = models.CharField(max_length=2048, blank=True)
+    target_path = models.CharField(max_length=2048, blank=True)
+    error = models.TextField(blank=True)
+    raw_json = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "status"]

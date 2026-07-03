@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from apps.baidu.models import OrganizePlan, OrganizePlanItem
+from apps.baidu.models import OrganizeApplyResult, OrganizePlan, OrganizePlanItem
 
 
 def import_remote_plan(result: dict[str, Any]) -> OrganizePlan:
@@ -24,6 +24,27 @@ def import_remote_plan(result: dict[str, Any]) -> OrganizePlan:
     items = [_plan_item(plan, row) for row in _read_jsonl(jsonl_path)]
     OrganizePlanItem.objects.bulk_create(items, batch_size=500)
     return plan
+
+
+def import_apply_results(plan: OrganizePlan, result: dict[str, Any]) -> int:
+    files = result.get("files") if isinstance(result.get("files"), dict) else {}
+    results_path = Path(str(files.get("results") or ""))
+    if not results_path.exists():
+        return 0
+    rows = _read_jsonl(results_path)
+    items = [
+        OrganizeApplyResult(
+            plan=plan,
+            status=str(row.get("status") or "unknown"),
+            source_path=str(row.get("source_path") or ""),
+            target_path=str(row.get("target_path") or ""),
+            error=str(row.get("error") or row.get("errmsg") or ""),
+            raw_json=row,
+        )
+        for row in rows
+    ]
+    OrganizeApplyResult.objects.bulk_create(items, batch_size=500)
+    return len(items)
 
 
 def _read_jsonl(path: Path) -> list[dict[str, Any]]:
