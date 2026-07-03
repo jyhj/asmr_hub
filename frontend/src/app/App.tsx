@@ -147,6 +147,16 @@ export function App() {
     setSelectedJobLog(result.log || "");
   }
 
+  async function cancelJob(jobId: number) {
+    await postJson<Job>(`/api/jobs/${jobId}/cancel/`, {});
+    await refreshJobs();
+  }
+
+  async function retryJob(jobId: number) {
+    await postJson<Job>(`/api/jobs/${jobId}/retry/`, {});
+    await refreshJobs();
+  }
+
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -180,6 +190,8 @@ export function App() {
             busy={busy}
             latestWork={overview?.work ?? null}
             openLatest={() => selectedWorkId && openWork(selectedWorkId)}
+            worksCount={works.length}
+            jobs={jobs}
           />
         ) : null}
         {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} /> : null}
@@ -190,7 +202,7 @@ export function App() {
         {page === "Baidu" ? <Placeholder title="Baidu 整理" text="下一阶段接入 remote-asmr-plan、review 和 execute 审计。" /> : null}
         {page === "Downloads" ? <Placeholder title="下载中心" text="下一阶段接入 asmr.one 和 north-plus 下载任务。" /> : null}
         {page === "Translations" ? <Placeholder title="翻译中心" text="等待 WhisperX headless CLI 后接入转写、翻译和字幕输出。" /> : null}
-        {page === "Jobs" ? <JobsPage jobs={jobs} refreshJobs={refreshJobs} createJob={createJob} openJobLog={openJobLog} selectedJobLog={selectedJobLog} /> : null}
+        {page === "Jobs" ? <JobsPage jobs={jobs} refreshJobs={refreshJobs} createJob={createJob} openJobLog={openJobLog} selectedJobLog={selectedJobLog} cancelJob={cancelJob} retryJob={retryJob} /> : null}
       </main>
     </div>
   );
@@ -203,7 +215,9 @@ function Dashboard({
   lookupWork,
   busy,
   latestWork,
-  openLatest
+  openLatest,
+  worksCount,
+  jobs
 }: {
   settings: HubSettings;
   productId: string;
@@ -212,14 +226,18 @@ function Dashboard({
   busy: boolean;
   latestWork: Work | null;
   openLatest: () => void;
+  worksCount: number;
+  jobs: Job[];
 }) {
+  const runningJobs = jobs.filter((job) => job.status === "running" || job.status === "queued").length;
+  const failedJobs = jobs.filter((job) => job.status === "failed").length;
   return (
     <>
       <section className="grid stats">
+        <Metric label="作品数" value={String(worksCount)} />
+        <Metric label="运行/排队任务" value={String(runningJobs)} />
+        <Metric label="失败任务" value={String(failedJobs)} />
         <Metric label="Baidu Root" value={settings.default_remote_root ?? "/同人ASMR"} />
-        <Metric label="Anime Backup" value={settings.anime_backup_root ?? "not configured"} />
-        <Metric label="Crawler" value={settings.crawler_project_root ?? "not configured"} />
-        <Metric label="WhisperX" value={settings.whisperx_project_root ?? "not configured"} />
       </section>
 
       <section className="panel lookupPanel">
@@ -346,13 +364,17 @@ function JobsPage({
   refreshJobs,
   createJob,
   openJobLog,
-  selectedJobLog
+  selectedJobLog,
+  cancelJob,
+  retryJob
 }: {
   jobs: Job[];
   refreshJobs: () => void;
   createJob: (jobType: string, params?: Record<string, unknown>) => void;
   openJobLog: (jobId: number) => void;
   selectedJobLog: string;
+  cancelJob: (jobId: number) => void;
+  retryJob: (jobId: number) => void;
 }) {
   return (
     <div className="detailLayout">
@@ -366,12 +388,16 @@ function JobsPage({
         </div>
         <table>
           <thead>
-            <tr><th>ID</th><th>类型</th><th>状态</th><th>进度</th><th>创建时间</th></tr>
+            <tr><th>ID</th><th>类型</th><th>状态</th><th>进度</th><th>创建时间</th><th>操作</th></tr>
           </thead>
           <tbody>
             {jobs.map((job) => (
               <tr key={job.id} onClick={() => openJobLog(job.id)}>
                 <td>#{job.id}</td><td>{job.job_type}</td><td>{job.status}</td><td>{Math.round(job.progress * 100)}%</td><td>{formatDate(job.created_at)}</td>
+                <td className="rowActions">
+                  <button onClick={(event) => { event.stopPropagation(); cancelJob(job.id); }} disabled={!['queued', 'running'].includes(job.status)}>取消</button>
+                  <button onClick={(event) => { event.stopPropagation(); retryJob(job.id); }}>重试</button>
+                </td>
               </tr>
             ))}
           </tbody>
