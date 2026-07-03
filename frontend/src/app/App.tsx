@@ -142,6 +142,13 @@ export function App() {
     await refreshJobs();
   }
 
+  async function createSourceSearch(source: "asmr-one" | "north-plus", workId: number) {
+    const endpoint = source === "asmr-one" ? "/api/sources/search-asmr-one/" : "/api/sources/search-north-plus/";
+    await postJson<Job>(endpoint, { work_id: workId });
+    await refreshJobs();
+    setPage("Jobs");
+  }
+
   async function openJobLog(jobId: number) {
     const result = await getJson<{ log: string }>(`/api/jobs/${jobId}/logs/`);
     setSelectedJobLog(result.log || "");
@@ -195,7 +202,7 @@ export function App() {
           />
         ) : null}
         {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} /> : null}
-        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} /> : null}
+        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} /> : null}
         {page === "Settings" ? (
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
@@ -302,7 +309,17 @@ function WorksPage({ works, refreshWorks, openWork }: { works: Work[]; refreshWo
   );
 }
 
-function WorkDetailPage({ overview, selectedWorkId, refresh }: { overview: WorkOverview | null; selectedWorkId: number | null; refresh: () => void }) {
+function WorkDetailPage({
+  overview,
+  selectedWorkId,
+  refresh,
+  createSourceSearch
+}: {
+  overview: WorkOverview | null;
+  selectedWorkId: number | null;
+  refresh: () => void;
+  createSourceSearch: (source: "asmr-one" | "north-plus", workId: number) => void;
+}) {
   if (!selectedWorkId) return <Placeholder title="未选择作品" text="请从 Dashboard 查询 RJ，或从 Works 列表打开作品。" />;
   if (!overview) return <Placeholder title="加载中" text="正在读取作品聚合状态。" />;
   const { work, summary } = overview;
@@ -311,7 +328,11 @@ function WorkDetailPage({ overview, selectedWorkId, refresh }: { overview: WorkO
       <section className="detailMain panel">
         <div className="toolbar">
           <div><p className="eyebrow">{work.product_id}</p><h2>{work.title}</h2><p>{work.maker || "Unknown maker"}</p></div>
-          <button onClick={refresh}><RefreshCw size={16} />刷新</button>
+          <div className="toolbarActions">
+            <button onClick={() => createSourceSearch("asmr-one", work.id)}><Search size={16} />asmr.one</button>
+            <button onClick={() => createSourceSearch("north-plus", work.id)}><Search size={16} />north-plus</button>
+            <button onClick={refresh}><RefreshCw size={16} />刷新</button>
+          </div>
         </div>
         <dl className="definitionGrid">
           <div><dt>发售日</dt><dd>{work.release_date || "-"}</dd></div>

@@ -64,6 +64,18 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
             raise ValueError("product_id is required")
         _append_log(log_path, f"Lookup DLsite metadata: {product_id}")
         return AnimeBackupAdapter(current.get("anime_backup_root")).dlsite_lookup(product_id)
+    if job.job_type == "asmr_one_search":
+        query = str(params.get("query") or params.get("product_id") or "").strip()
+        if not query:
+            raise ValueError("query is required")
+        _append_log(log_path, f"Search asmr.one: {query}")
+        return CrawlerProjectAdapter(current.get("crawler_project_root")).asmr_one_lookup(query)
+    if job.job_type == "north_plus_search":
+        query = str(params.get("query") or params.get("product_id") or "").strip()
+        if not query:
+            raise ValueError("query is required")
+        _append_log(log_path, f"Search north-plus: {query}")
+        return CrawlerProjectAdapter(current.get("crawler_project_root")).north_plus_search(query)
     raise ValueError(f"Unsupported job_type: {job.job_type}")
 
 
