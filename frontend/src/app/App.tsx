@@ -213,6 +213,12 @@ export function App() {
     setPage("Jobs");
   }
 
+  async function executeDownloadTask(taskId: number, limit: number | null = null, confirmText = "") {
+    await postJson<{ download_task: DownloadTask; job: Job }>(`/api/downloads/${taskId}/execute/`, { limit, confirm_text: confirmText });
+    await refreshJobs();
+    setPage("Jobs");
+  }
+
   async function openJobLog(jobId: number) {
     const result = await getJson<{ log: string }>(`/api/jobs/${jobId}/logs/`);
     setSelectedJobLog(result.log || "");
@@ -290,7 +296,7 @@ export function App() {
           />
         ) : null}
         {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} /> : null}
-        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} createDownloadManifest={createDownloadManifest} /> : null}
+        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} createDownloadManifest={createDownloadManifest} executeDownloadTask={executeDownloadTask} /> : null}
         {page === "Settings" ? (
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
@@ -516,7 +522,8 @@ function WorkDetailPage({
   refresh,
   createSourceSearch,
   inspectSource,
-  createDownloadManifest
+  createDownloadManifest,
+  executeDownloadTask
 }: {
   overview: WorkOverview | null;
   selectedWorkId: number | null;
@@ -524,7 +531,9 @@ function WorkDetailPage({
   createSourceSearch: (source: "asmr-one" | "north-plus", workId: number) => void;
   inspectSource: (sourceId: number) => void;
   createDownloadManifest: (sourceId: number) => void;
+  executeDownloadTask: (taskId: number, limit?: number | null, confirmText?: string) => void;
 }) {
+  const [downloadConfirm, setDownloadConfirm] = useState("");
   if (!selectedWorkId) return <Placeholder title="未选择作品" text="请从 Dashboard 查询 RJ，或从 Works 列表打开作品。" />;
   if (!overview) return <Placeholder title="加载中" text="正在读取作品聚合状态。" />;
   const { work, summary } = overview;
@@ -566,6 +575,13 @@ function WorkDetailPage({
             {overview.downloads.map((task) => (
               <div className="sourceItem" key={task.id}>
                 <div><strong>{task.source}</strong><span>{task.status} · {formatBytes(task.bytes_total)}</span><a href={task.url} target="_blank">{task.url}</a></div>
+                {task.status === "manifest_ready" ? (
+                  <div className="sourceActions">
+                    <button onClick={() => executeDownloadTask(task.id, 0)}>No-op</button>
+                    <input value={downloadConfirm} onChange={(event) => setDownloadConfirm(event.target.value)} placeholder={`DOWNLOAD ASMR ${task.id}`} />
+                    <button onClick={() => executeDownloadTask(task.id, null, downloadConfirm)}><Download size={16} />下载</button>
+                  </div>
+                ) : null}
               </div>
             ))}
           </div>

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import traceback
+import json
 from pathlib import Path
 from typing import Any
 
@@ -121,6 +122,17 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
         result = CrawlerProjectAdapter(current.get("crawler_project_root")).asmr_one_manifest(product_id)
         _update_download_task_manifest(int(download_task_id), result)
         return result
+    if job.job_type == "asmr_one_download":
+        download_task_id = params.get("download_task_id")
+        if not download_task_id:
+            raise ValueError("download_task_id is required")
+        task = DownloadTask.objects.filter(pk=download_task_id).first()
+        if task is None:
+            raise ValueError("download task not found")
+        limit = params.get("limit")
+        _append_log(log_path, f"Download asmr.one manifest task #{task.id}")
+        result = _run_asmr_one_download(task, current, int(limit) if limit is not None else None)
+        return result
     if job.job_type == "north_plus_search":
         query = str(params.get("query") or params.get("product_id") or "").strip()
         if not query:
@@ -210,6 +222,32 @@ def _update_download_task_manifest(download_task_id: int, result: dict[str, Any]
     if result.get("error"):
         task.error = str(result["error"])
     task.save(update_fields=["status", "bytes_total", "progress", "manifest_json", "error"])
+
+
+def _run_asmr_one_download(task: DownloadTask, current: dict[str, str], limit: int | None) -> dict[str, Any]:
+    manifest_dir = settings.DATA_DIR / "downloads" / "manifests"
+    manifest_dir.mkdir(parents=True, exist_ok=True)
+    manifest_path = manifest_dir / f"task-{task.id}.json"
+    manifest_path.write_text(json.dumps(task.manifest_json, ensure_ascii=False, indent=2), encoding="utf-8")
+    output_root = Path(current.get("download_root") or (settings.DATA_DIR / "downloads" / "files"))
+    output_dir = output_root / f"task-{task.id}"
+    task.status = "downloading"
+    task.target_dir = str(output_dir)
+    task.save(update_fields=["status", "target_dir"])
+    result = CrawlerProjectAdapter(current.get("crawler_project_root")).asmr_one_download_manifest(str(manifest_path), str(output_dir), limit=limit)
+    if result.get("status") == "completed" and int(result.get("selected") or 0) == 0:
+        task.status = "download_noop"
+    elif result.get("status") == "completed":
+        task.status = "downloaded"
+    else:
+        task.status = str(result.get("status") or "failed")
+    task.progress = 1.0 if result.get("status") == "completed" else task.progress
+    task.bytes_done = sum(int(row.get("bytes_done") or 0) for row in result.get("results", []) if isinstance(row, dict))
+    task.target_path = str(output_dir)
+    task.manifest_json = {**task.manifest_json, "download": result}
+    task.finished_at = timezone.now()
+    task.save(update_fields=["status", "progress", "bytes_done", "target_path", "manifest_json", "finished_at"])
+    return result
 
 
 def _job_log_path(job: Job) -> Path:

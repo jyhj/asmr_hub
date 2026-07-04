@@ -7,4 +7,5 @@ from apps.downloads import views
 urlpatterns = [
     path("", views.DownloadTaskListView.as_view()),
     path("manifest/", views.create_manifest_task),
+    path("<int:pk>/execute/", views.execute_download_task),
 ]

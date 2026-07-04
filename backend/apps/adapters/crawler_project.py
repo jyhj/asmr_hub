@@ -24,6 +24,12 @@ class CrawlerProjectAdapter:
         command = ["uv", "run", "python", "main.py", "asmr-manifest", product_id, "--json"]
         return run_command(command, cwd=self.root, timeout=180).json()
 
+    def asmr_one_download_manifest(self, manifest_path: str, output_dir: str, limit: int | None = None) -> dict[str, Any]:
+        command = ["uv", "run", "python", "main.py", "asmr-download-manifest", "--manifest", manifest_path, "--output-dir", output_dir, "--json"]
+        if limit is not None:
+            command.extend(["--limit", str(limit)])
+        return run_command(command, cwd=self.root, timeout=3600).json()
+
     def north_plus_search(self, query: str, max_pages: int = 3, cookie_file: str | None = None) -> dict[str, Any]:
         command = ["uv", "run", "python", "main.py", "north-plus-search", query, "--max-results", str(max_pages), "--json"]
         if cookie_file:

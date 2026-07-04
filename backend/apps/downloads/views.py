@@ -48,3 +48,29 @@ def create_manifest_task(request):
         params_json={"download_task_id": task.id, "source_candidate_id": source.id, "product_id": product_id},
     )
     return Response({"download_task": DownloadTaskSerializer(task).data, "job": JobSerializer(job).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+def execute_download_task(request, pk: int):
+    if not isinstance(request.data, dict):
+        return Response({"error": "payload must be an object"}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        task = DownloadTask.objects.get(pk=pk)
+    except DownloadTask.DoesNotExist:
+        return Response({"error": "download task not found"}, status=status.HTTP_404_NOT_FOUND)
+    if task.source != "asmr.one":
+        return Response({"error": "only asmr.one download is supported"}, status=status.HTTP_400_BAD_REQUEST)
+    if task.status != "manifest_ready":
+        return Response({"error": "download task must be manifest_ready"}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        raw_limit = request.data.get("limit")
+        limit = int(raw_limit) if raw_limit not in {None, ""} else None
+    except (TypeError, ValueError):
+        return Response({"error": "limit must be a number"}, status=status.HTTP_400_BAD_REQUEST)
+    expected = f"DOWNLOAD ASMR {task.id}"
+    if limit != 0 and str(request.data.get("confirm_text") or "") != expected:
+        return Response({"error": f"confirm_text must be: {expected}"}, status=status.HTTP_400_BAD_REQUEST)
+    job = Job.objects.create(job_type="asmr_one_download", params_json={"download_task_id": task.id, "limit": limit})
+    task.status = "download_queued"
+    task.save(update_fields=["status"])
+    return Response({"download_task": DownloadTaskSerializer(task).data, "job": JobSerializer(job).data}, status=status.HTTP_201_CREATED)

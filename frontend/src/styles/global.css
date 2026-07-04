@@ -411,6 +411,15 @@ tbody tr:hover {
 .sourceActions {
   display: flex;
   gap: 8px;
+  align-items: center;
+}
+
+.sourceActions input {
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 0 10px;
+  min-width: 180px;
 }
 
 .sourceItem a,
