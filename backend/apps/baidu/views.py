@@ -37,7 +37,11 @@ def plan_detail(request, pk: int):
     if action:
         items = items.filter(action=action)
     items = items[:500]
-    apply_results = OrganizeApplyResult.objects.filter(plan=plan).order_by("-created_at", "status")[:200]
+    apply_results = OrganizeApplyResult.objects.filter(plan=plan).order_by("-created_at", "status")
+    apply_status = str(request.query_params.get("apply_status") or "").strip()
+    if apply_status:
+        apply_results = apply_results.filter(status=apply_status)
+    apply_results = apply_results[:200]
     return Response(
         {
             "plan": OrganizePlanSerializer(plan).data,

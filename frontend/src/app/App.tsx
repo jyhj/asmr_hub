@@ -130,6 +130,7 @@ export function App() {
   const [overview, setOverview] = useState<WorkOverview | null>(null);
   const [projectHealth, setProjectHealth] = useState<ProjectHealth | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [downloadTasks, setDownloadTasks] = useState<DownloadTask[]>([]);
   const [baiduPlans, setBaiduPlans] = useState<BaiduPlan[]>([]);
   const [selectedBaiduPlan, setSelectedBaiduPlan] = useState<BaiduPlanDetail | null>(null);
   const [selectedJobLog, setSelectedJobLog] = useState<string>("");
@@ -141,6 +142,7 @@ export function App() {
     refreshSettings();
     refreshWorks();
     refreshJobs();
+    refreshDownloadTasks();
     refreshBaiduPlans();
   }, []);
 
@@ -224,12 +226,19 @@ export function App() {
   async function executeDownloadTask(taskId: number, limit: number | null = null, confirmText = "") {
     await postJson<{ download_task: DownloadTask; job: Job }>(`/api/downloads/${taskId}/execute/`, { limit, confirm_text: confirmText });
     await refreshJobs();
+    await refreshDownloadTasks();
     setPage("Jobs");
   }
 
   async function retryDownloadTask(taskId: number) {
     await postJson<DownloadTask>(`/api/downloads/${taskId}/retry/`, {});
+    await refreshDownloadTasks();
     if (selectedWorkId) await openWork(selectedWorkId);
+  }
+
+  async function refreshDownloadTasks() {
+    const result = await getJson<DownloadTask[]>("/api/downloads/");
+    setDownloadTasks(result);
   }
 
   async function openJobLog(jobId: number) {
@@ -252,8 +261,11 @@ export function App() {
     setBaiduPlans(result);
   }
 
-  async function openBaiduPlan(planId: number, action = "") {
-    const suffix = action ? `?action=${encodeURIComponent(action)}` : "";
+  async function openBaiduPlan(planId: number, action = "", applyStatus = "") {
+    const params = new URLSearchParams();
+    if (action) params.set("action", action);
+    if (applyStatus) params.set("apply_status", applyStatus);
+    const suffix = params.toString() ? `?${params.toString()}` : "";
     const result = await getJson<BaiduPlanDetail>(`/api/baidu/plans/${planId}/${suffix}`);
     setSelectedBaiduPlan(result);
   }
@@ -314,11 +326,50 @@ export function App() {
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
         {page === "Baidu" ? <BaiduPage plans={baiduPlans} selectedPlan={selectedBaiduPlan} refresh={refreshBaiduPlans} openPlan={openBaiduPlan} createPlan={createBaiduPlan} applyPlan={applyBaiduPlan} defaultRemoteRoot={settings.default_remote_root ?? "/同人ASMR"} /> : null}
-        {page === "Downloads" ? <Placeholder title="下载中心" text="下一阶段接入 asmr.one 和 north-plus 下载任务。" /> : null}
+        {page === "Downloads" ? <DownloadsPage tasks={downloadTasks} refresh={refreshDownloadTasks} retryDownloadTask={retryDownloadTask} executeDownloadTask={executeDownloadTask} /> : null}
         {page === "Translations" ? <Placeholder title="翻译中心" text="等待 WhisperX headless CLI 后接入转写、翻译和字幕输出。" /> : null}
         {page === "Jobs" ? <JobsPage jobs={jobs} refreshJobs={refreshJobs} createJob={createJob} openJobLog={openJobLog} selectedJobLog={selectedJobLog} cancelJob={cancelJob} retryJob={retryJob} /> : null}
       </main>
     </div>
+  );
+}
+
+function DownloadsPage({
+  tasks,
+  refresh,
+  retryDownloadTask,
+  executeDownloadTask
+}: {
+  tasks: DownloadTask[];
+  refresh: () => void;
+  retryDownloadTask: (taskId: number) => void;
+  executeDownloadTask: (taskId: number, limit?: number | null, confirmText?: string) => void;
+}) {
+  return (
+    <section className="panel tablePanel">
+      <div className="toolbar">
+        <div><h2>下载中心</h2><p>查看 manifest、执行状态、失败项和重试入口。</p></div>
+        <button onClick={refresh}><RefreshCw size={16} />刷新</button>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>来源</th><th>状态</th><th>进度</th><th>摘要</th><th>操作</th></tr></thead>
+        <tbody>
+          {tasks.map((task) => (
+            <tr key={task.id}>
+              <td>#{task.id}</td>
+              <td>{task.source}</td>
+              <td>{task.status}</td>
+              <td>{formatBytes(task.bytes_done)} / {formatBytes(task.bytes_total)}</td>
+              <td>{task.manifest_json.download?.summary ? Object.entries(task.manifest_json.download.summary).map(([key, value]) => `${key}: ${value}`).join(" · ") : `tracks ${task.manifest_json.track_count ?? 0}`}</td>
+              <td className="rowActions">
+                <button onClick={() => retryDownloadTask(task.id)}>重试</button>
+                <button onClick={() => executeDownloadTask(task.id, 0)} disabled={task.status !== "manifest_ready"}>No-op</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 
@@ -334,7 +385,7 @@ function BaiduPage({
   plans: BaiduPlan[];
   selectedPlan: BaiduPlanDetail | null;
   refresh: () => void;
-  openPlan: (planId: number, action?: string) => void;
+  openPlan: (planId: number, action?: string, applyStatus?: string) => void;
   createPlan: (params: Record<string, unknown>) => void;
   applyPlan: (planId: number, params: Record<string, unknown>) => void;
   defaultRemoteRoot: string;
@@ -344,6 +395,7 @@ function BaiduPage({
   const [workers, setWorkers] = useState("20");
   const [includeNonAsmr, setIncludeNonAsmr] = useState(false);
   const [actionFilter, setActionFilter] = useState("");
+  const [applyStatusFilter, setApplyStatusFilter] = useState("");
   const [confirmText, setConfirmText] = useState("");
   const actionCounts = selectedPlan?.plan.summary_json.summary as Record<string, number> | undefined;
   const applyCounts = selectedPlan?.plan.summary_json.last_apply && typeof selectedPlan.plan.summary_json.last_apply === "object"
@@ -352,7 +404,12 @@ function BaiduPage({
   function filterPlan(action: string) {
     if (!selectedPlan) return;
     setActionFilter(action);
-    openPlan(selectedPlan.plan.id, action);
+    openPlan(selectedPlan.plan.id, action, applyStatusFilter);
+  }
+  function filterApply(status: string) {
+    if (!selectedPlan) return;
+    setApplyStatusFilter(status);
+    openPlan(selectedPlan.plan.id, actionFilter, status);
   }
   return (
     <div className="detailLayout wideDetail">
@@ -372,7 +429,7 @@ function BaiduPage({
           <thead><tr><th>ID</th><th>状态</th><th>Root</th><th>条目</th><th>创建时间</th></tr></thead>
           <tbody>
             {plans.map((plan) => (
-              <tr key={plan.id} onClick={() => { setActionFilter(""); openPlan(plan.id); }}>
+              <tr key={plan.id} onClick={() => { setActionFilter(""); setApplyStatusFilter(""); openPlan(plan.id); }}>
                 <td>#{plan.id}</td><td>{plan.status}</td><td>{plan.remote_root}</td><td>{plan.item_count}</td><td>{formatDate(plan.created_at)}</td>
               </tr>
             ))}
@@ -416,6 +473,11 @@ function BaiduPage({
             </div>
             {selectedPlan.apply_results.length ? (
               <div className="detailTableWrap applyResultsWrap">
+                <div className="segmented compactSegmented">
+                  {["", "failed", "dry_run", "moved", "skipped_exists"].map((status) => (
+                    <button key={status || "all"} className={applyStatusFilter === status ? "active" : ""} onClick={() => filterApply(status)}>{status || "all"}</button>
+                  ))}
+                </div>
                 <table className="compactTable">
                   <thead><tr><th>结果</th><th>来源</th><th>目标</th><th>错误</th></tr></thead>
                   <tbody>

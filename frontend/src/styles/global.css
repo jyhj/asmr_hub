@@ -526,6 +526,11 @@ tbody tr:hover {
   color: #fff;
 }
 
+.compactSegmented {
+  grid-template-columns: repeat(5, minmax(80px, 1fr));
+  margin: 0 0 10px;
+}
+
 .applyBox {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

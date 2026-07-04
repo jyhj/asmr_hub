@@ -235,10 +235,17 @@ def _run_asmr_one_download(task: DownloadTask, current: dict[str, str], limit: i
     task.target_dir = str(output_dir)
     task.save(update_fields=["status", "target_dir"])
     result = CrawlerProjectAdapter(current.get("crawler_project_root")).asmr_one_download_manifest(str(manifest_path), str(output_dir), limit=limit)
+    failed_count = sum(
+        1
+        for row in result.get("results", [])
+        if isinstance(row, dict) and row.get("status") not in {"downloaded", "skipped"}
+    )
     if result.get("status") == "completed" and int(result.get("selected") or 0) == 0:
         task.status = "download_noop"
-    elif result.get("status") == "completed":
+    elif result.get("status") == "completed" and failed_count == 0:
         task.status = "downloaded"
+    elif failed_count:
+        task.status = "download_review"
     else:
         task.status = str(result.get("status") or "failed")
     task.progress = 1.0 if result.get("status") == "completed" else task.progress
