@@ -63,6 +63,8 @@ type DownloadTask = {
   progress: number;
   manifest_json: {
     track_count?: number;
+    link_count?: number;
+    requires_payment?: boolean;
     download?: {
       summary?: Record<string, number>;
       results?: Array<{ status?: string; target_path?: string; error?: string; reason?: string }>;
@@ -223,6 +225,11 @@ export function App() {
     setPage("Jobs");
   }
 
+  async function createNorthPlusManifest(sourceId: number) {
+    await postJson<{ download_task: DownloadTask }>("/api/downloads/north-plus-manifest/", { source_candidate_id: sourceId });
+    if (selectedWorkId) await openWork(selectedWorkId);
+  }
+
   async function executeDownloadTask(taskId: number, limit: number | null = null, confirmText = "") {
     await postJson<{ download_task: DownloadTask; job: Job }>(`/api/downloads/${taskId}/execute/`, { limit, confirm_text: confirmText });
     await refreshJobs();
@@ -321,7 +328,7 @@ export function App() {
           />
         ) : null}
         {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} /> : null}
-        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} createDownloadManifest={createDownloadManifest} executeDownloadTask={executeDownloadTask} retryDownloadTask={retryDownloadTask} /> : null}
+        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} createDownloadManifest={createDownloadManifest} createNorthPlusManifest={createNorthPlusManifest} executeDownloadTask={executeDownloadTask} retryDownloadTask={retryDownloadTask} /> : null}
         {page === "Settings" ? (
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
@@ -360,7 +367,7 @@ function DownloadsPage({
               <td>{task.source}</td>
               <td>{task.status}</td>
               <td>{formatBytes(task.bytes_done)} / {formatBytes(task.bytes_total)}</td>
-              <td>{task.manifest_json.download?.summary ? Object.entries(task.manifest_json.download.summary).map(([key, value]) => `${key}: ${value}`).join(" · ") : `tracks ${task.manifest_json.track_count ?? 0}`}</td>
+              <td>{task.manifest_json.download?.summary ? Object.entries(task.manifest_json.download.summary).map(([key, value]) => `${key}: ${value}`).join(" · ") : `tracks ${task.manifest_json.track_count ?? 0} · links ${task.manifest_json.link_count ?? 0}`}</td>
               <td className="rowActions">
                 <button onClick={() => retryDownloadTask(task.id)}>重试</button>
                 <button onClick={() => executeDownloadTask(task.id, 0)} disabled={task.status !== "manifest_ready"}>No-op</button>
@@ -598,6 +605,7 @@ function WorkDetailPage({
   createSourceSearch,
   inspectSource,
   createDownloadManifest,
+  createNorthPlusManifest,
   executeDownloadTask,
   retryDownloadTask
 }: {
@@ -607,6 +615,7 @@ function WorkDetailPage({
   createSourceSearch: (source: "asmr-one" | "north-plus", workId: number) => void;
   inspectSource: (sourceId: number) => void;
   createDownloadManifest: (sourceId: number) => void;
+  createNorthPlusManifest: (sourceId: number) => void;
   executeDownloadTask: (taskId: number, limit?: number | null, confirmText?: string) => void;
   retryDownloadTask: (taskId: number) => void;
 }) {
@@ -641,6 +650,7 @@ function WorkDetailPage({
               </div>
               <div className="sourceActions">
                 {source.source === "north-plus" ? <button onClick={() => inspectSource(source.id)}><Search size={16} />解析</button> : null}
+                {source.source === "north-plus" && ["inspected", "found"].includes(source.status) ? <button onClick={() => createNorthPlusManifest(source.id)}><Download size={16} />资源清单</button> : null}
                 {source.source === "asmr.one" ? <button onClick={() => createDownloadManifest(source.id)}><Download size={16} />Manifest</button> : null}
               </div>
             </div>
@@ -653,7 +663,8 @@ function WorkDetailPage({
               <div className="sourceItem" key={task.id}>
                 <div>
                   <strong>{task.source}</strong>
-                  <span>{task.status} · {formatBytes(task.bytes_done)} / {formatBytes(task.bytes_total)} · tracks {task.manifest_json.track_count ?? 0}</span>
+                  <span>{task.status} · {formatBytes(task.bytes_done)} / {formatBytes(task.bytes_total)} · tracks {task.manifest_json.track_count ?? 0} · links {task.manifest_json.link_count ?? 0}</span>
+                  {task.manifest_json.requires_payment ? <span className="dangerText">requires payment authorization</span> : null}
                   {task.manifest_json.download?.summary ? <span>{Object.entries(task.manifest_json.download.summary).map(([key, value]) => `${key}: ${value}`).join(" · ")}</span> : null}
                   <a href={task.url} target="_blank">{task.url}</a>
                   {downloadFailures(task).length ? <span className="dangerText">失败项：{downloadFailures(task).slice(0, 3).map((row) => row.target_path || row.error || row.reason || row.status).join(" / ")}</span> : null}

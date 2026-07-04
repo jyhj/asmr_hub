@@ -56,6 +56,40 @@ def create_manifest_task(request):
 
 
 @api_view(["POST"])
+def create_north_plus_manifest(request):
+    if not isinstance(request.data, dict):
+        return Response({"error": "payload must be an object"}, status=status.HTTP_400_BAD_REQUEST)
+    source_id = request.data.get("source_candidate_id")
+    try:
+        source = SourceCandidate.objects.get(pk=source_id)
+    except SourceCandidate.DoesNotExist:
+        return Response({"error": "source candidate not found"}, status=status.HTTP_404_NOT_FOUND)
+    if source.source != "north-plus":
+        return Response({"error": "only north-plus manifest is supported"}, status=status.HTTP_400_BAD_REQUEST)
+    thread = source.raw_json.get("thread") if isinstance(source.raw_json.get("thread"), dict) else {}
+    links = thread.get("links") if isinstance(thread.get("links"), list) else []
+    if not links:
+        return Response({"error": "source candidate has no visible links"}, status=status.HTTP_400_BAD_REQUEST)
+    requires_payment = bool(source.requires_payment or thread.get("requires_payment"))
+    task = DownloadTask.objects.create(
+        work=source.work,
+        source_candidate=source,
+        source=source.source,
+        url=source.url,
+        status="auth_required" if requires_payment else "manifest_ready",
+        manifest_json={
+            "source": "north-plus",
+            "source_candidate_id": source.id,
+            "requires_payment": requires_payment,
+            "links": links,
+            "link_count": len(links),
+            "thread": thread,
+        },
+    )
+    return Response({"download_task": DownloadTaskSerializer(task).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
 def execute_download_task(request, pk: int):
     if not isinstance(request.data, dict):
         return Response({"error": "payload must be an object"}, status=status.HTTP_400_BAD_REQUEST)
