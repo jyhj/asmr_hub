@@ -20,6 +20,10 @@ class CrawlerProjectAdapter:
         command = ["uv", "run", "python", "main.py", "asmr-lookup", product_id, "--json"]
         return run_command(command, cwd=self.root, timeout=120).json()
 
+    def asmr_one_manifest(self, product_id: str) -> dict[str, Any]:
+        command = ["uv", "run", "python", "main.py", "asmr-manifest", product_id, "--json"]
+        return run_command(command, cwd=self.root, timeout=180).json()
+
     def north_plus_search(self, query: str, max_pages: int = 3, cookie_file: str | None = None) -> dict[str, Any]:
         command = ["uv", "run", "python", "main.py", "north-plus-search", query, "--max-results", str(max_pages), "--json"]
         if cookie_file:

@@ -38,7 +38,7 @@ type WorkOverview = {
   };
   sources: SourceCandidate[];
   baidu: { matches: unknown[]; organized: boolean };
-  downloads: unknown[];
+  downloads: DownloadTask[];
   translations: unknown[];
   review: unknown[];
 };
@@ -52,6 +52,14 @@ type SourceCandidate = {
   status: string;
   requires_login: boolean;
   requires_payment: boolean;
+};
+type DownloadTask = {
+  id: number;
+  source: string;
+  url: string;
+  status: string;
+  bytes_total: number;
+  progress: number;
 };
 type Job = {
   id: number;
@@ -199,6 +207,12 @@ export function App() {
     setPage("Jobs");
   }
 
+  async function createDownloadManifest(sourceId: number) {
+    await postJson<{ download_task: DownloadTask; job: Job }>("/api/downloads/manifest/", { source_candidate_id: sourceId });
+    await refreshJobs();
+    setPage("Jobs");
+  }
+
   async function openJobLog(jobId: number) {
     const result = await getJson<{ log: string }>(`/api/jobs/${jobId}/logs/`);
     setSelectedJobLog(result.log || "");
@@ -276,7 +290,7 @@ export function App() {
           />
         ) : null}
         {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} /> : null}
-        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} /> : null}
+        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} createDownloadManifest={createDownloadManifest} /> : null}
         {page === "Settings" ? (
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
@@ -501,13 +515,15 @@ function WorkDetailPage({
   selectedWorkId,
   refresh,
   createSourceSearch,
-  inspectSource
+  inspectSource,
+  createDownloadManifest
 }: {
   overview: WorkOverview | null;
   selectedWorkId: number | null;
   refresh: () => void;
   createSourceSearch: (source: "asmr-one" | "north-plus", workId: number) => void;
   inspectSource: (sourceId: number) => void;
+  createDownloadManifest: (sourceId: number) => void;
 }) {
   if (!selectedWorkId) return <Placeholder title="未选择作品" text="请从 Dashboard 查询 RJ，或从 Works 列表打开作品。" />;
   if (!overview) return <Placeholder title="加载中" text="正在读取作品聚合状态。" />;
@@ -537,10 +553,23 @@ function WorkDetailPage({
                 <a href={source.url} target="_blank">{source.title || source.url}</a>
                 <span>{source.status}{source.requires_login ? " · requires login" : ""}{source.requires_payment ? " · requires payment" : ""}</span>
               </div>
-              {source.source === "north-plus" ? <button onClick={() => inspectSource(source.id)}><Search size={16} />解析</button> : null}
+              <div className="sourceActions">
+                {source.source === "north-plus" ? <button onClick={() => inspectSource(source.id)}><Search size={16} />解析</button> : null}
+                {source.source === "asmr.one" ? <button onClick={() => createDownloadManifest(source.id)}><Download size={16} />Manifest</button> : null}
+              </div>
             </div>
           )) : <p className="emptyText">暂无来源候选。</p>}
         </div>
+        {overview.downloads.length ? (
+          <div className="sourceList">
+            <h3>下载任务</h3>
+            {overview.downloads.map((task) => (
+              <div className="sourceItem" key={task.id}>
+                <div><strong>{task.source}</strong><span>{task.status} · {formatBytes(task.bytes_total)}</span><a href={task.url} target="_blank">{task.url}</a></div>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </section>
       <aside className="inspector panel">
         <h2>聚合状态</h2>
@@ -659,4 +688,16 @@ function Placeholder({ title, text }: { title: string; text: string }) {
 function formatDate(value: string | null) {
   if (!value) return "-";
   return new Date(value).toLocaleString();
+}
+
+function formatBytes(value: number) {
+  if (!value) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = value;
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }

@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+from rest_framework import generics, status
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+
+from apps.downloads.models import DownloadTask
+from apps.downloads.serializers import DownloadTaskSerializer
+from apps.jobs.models import Job
+from apps.jobs.serializers import JobSerializer
+from apps.sources.models import SourceCandidate
+
+
+class DownloadTaskListView(generics.ListAPIView):
+    serializer_class = DownloadTaskSerializer
+
+    def get_queryset(self):
+        work_id = self.request.query_params.get("work_id")
+        qs = DownloadTask.objects.all()
+        if work_id:
+            qs = qs.filter(work_id=work_id)
+        return qs.order_by("-created_at")[:200]
+
+
+@api_view(["POST"])
+def create_manifest_task(request):
+    if not isinstance(request.data, dict):
+        return Response({"error": "payload must be an object"}, status=status.HTTP_400_BAD_REQUEST)
+    source_id = request.data.get("source_candidate_id")
+    try:
+        source = SourceCandidate.objects.get(pk=source_id)
+    except SourceCandidate.DoesNotExist:
+        return Response({"error": "source candidate not found"}, status=status.HTTP_404_NOT_FOUND)
+    if source.source != "asmr.one":
+        return Response({"error": "only asmr.one manifest is supported"}, status=status.HTTP_400_BAD_REQUEST)
+    product_id = source.work.product_id if source.work else str(source.raw_json.get("product_id") or "")
+    if not product_id:
+        return Response({"error": "product_id missing"}, status=status.HTTP_400_BAD_REQUEST)
+    task = DownloadTask.objects.create(
+        work=source.work,
+        source_candidate=source,
+        source=source.source,
+        url=source.url,
+        status="manifest_queued",
+    )
+    job = Job.objects.create(
+        job_type="asmr_one_manifest",
+        params_json={"download_task_id": task.id, "source_candidate_id": source.id, "product_id": product_id},
+    )
+    return Response({"download_task": DownloadTaskSerializer(task).data, "job": JobSerializer(job).data}, status=status.HTTP_201_CREATED)

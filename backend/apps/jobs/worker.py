@@ -13,6 +13,7 @@ from apps.adapters.whisperx import WhisperXAdapter
 from apps.audit.models import AuditEvent
 from apps.baidu.models import OrganizePlan
 from apps.baidu.services import import_apply_results, import_remote_plan
+from apps.downloads.models import DownloadTask
 from apps.jobs.models import Job
 from apps.settings_app.views import get_hub_settings
 from apps.sources.models import SourceCandidate
@@ -111,6 +112,15 @@ def _dispatch_job(job: Job, log_path: Path) -> dict[str, Any]:
         result = CrawlerProjectAdapter(current.get("crawler_project_root")).asmr_one_lookup(query)
         _upsert_source_candidate(job, result)
         return result
+    if job.job_type == "asmr_one_manifest":
+        product_id = str(params.get("product_id") or "").strip()
+        download_task_id = params.get("download_task_id")
+        if not product_id or not download_task_id:
+            raise ValueError("product_id and download_task_id are required")
+        _append_log(log_path, f"Build asmr.one manifest: {product_id}")
+        result = CrawlerProjectAdapter(current.get("crawler_project_root")).asmr_one_manifest(product_id)
+        _update_download_task_manifest(int(download_task_id), result)
+        return result
     if job.job_type == "north_plus_search":
         query = str(params.get("query") or params.get("product_id") or "").strip()
         if not query:
@@ -186,6 +196,20 @@ def _update_source_candidate_from_thread(source_candidate_id: int, result: dict[
         source.title = str(result["title"])
     source.raw_json = {**source.raw_json, "thread": result}
     source.save(update_fields=["status", "requires_login", "requires_payment", "title", "raw_json", "updated_at"])
+
+
+def _update_download_task_manifest(download_task_id: int, result: dict[str, Any]) -> None:
+    task = DownloadTask.objects.filter(pk=download_task_id).first()
+    if task is None:
+        return
+    status = str(result.get("status") or "unknown")
+    task.status = "manifest_ready" if status == "manifest" else status
+    task.bytes_total = int(result.get("bytes_total") or 0)
+    task.progress = 1.0 if status == "manifest" else 0.0
+    task.manifest_json = result
+    if result.get("error"):
+        task.error = str(result["error"])
+    task.save(update_fields=["status", "bytes_total", "progress", "manifest_json", "error"])
 
 
 def _job_log_path(job: Job) -> Path:

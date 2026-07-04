@@ -402,10 +402,15 @@ tbody tr:hover {
   align-items: center;
 }
 
-.sourceItem div {
+.sourceItem > div:first-child {
   display: grid;
   gap: 4px;
   min-width: 0;
+}
+
+.sourceActions {
+  display: flex;
+  gap: 8px;
 }
 
 .sourceItem a,

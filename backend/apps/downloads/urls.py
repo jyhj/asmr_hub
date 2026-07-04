@@ -1,0 +1,10 @@
+from __future__ import annotations
+
+from django.urls import path
+
+from apps.downloads import views
+
+urlpatterns = [
+    path("", views.DownloadTaskListView.as_view()),
+    path("manifest/", views.create_manifest_task),
+]
