@@ -4,6 +4,7 @@ from django.db import models
 
 
 class Job(models.Model):
+    parent = models.ForeignKey("self", on_delete=models.CASCADE, related_name="children", null=True, blank=True)
     STATUS_CHOICES = [
         ("queued", "Queued"),
         ("running", "Running"),

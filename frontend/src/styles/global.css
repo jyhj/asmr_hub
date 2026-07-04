@@ -287,7 +287,8 @@ h2 {
 .settingRow button,
 .detailMain button,
 .settingsPanel > .toolbar button,
-.rowActions button {
+.rowActions button,
+.iconLink {
   border: 0;
   border-radius: 8px;
   min-height: 38px;
@@ -298,21 +299,76 @@ h2 {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  text-decoration: none;
 }
 
 .rowActions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
-.rowActions button {
+.rowActions button,
+.rowActions .iconLink {
   min-height: 30px;
   padding: 0 9px;
   font-size: 13px;
 }
 
+.tableHint {
+  display: block;
+  color: #62656a;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
 .tablePanel {
   overflow: hidden;
+}
+
+.worksLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 18px;
+  align-items: start;
+}
+
+.batchImportPanel {
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.batchImportPanel textarea {
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+  min-height: 180px;
+  resize: vertical;
+  padding: 10px;
+  font: inherit;
+}
+
+.batchImportPanel > button {
+  border: 0;
+  border-radius: 8px;
+  min-height: 38px;
+  padding: 0 12px;
+  background: #2f6f73;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.pipelinePanel {
+  max-width: 860px;
+}
+
+.compactCode {
+  margin: 0;
+  max-height: 260px;
 }
 
 table {
@@ -412,6 +468,7 @@ tbody tr:hover {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .sourceActions input {
@@ -431,6 +488,30 @@ tbody tr:hover {
 
 .sourceItem .dangerText {
   color: #9a3b32;
+}
+
+.filePreviewList {
+  display: grid;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.filePreviewList span {
+  font-size: 12px;
+}
+
+.filePreviewRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.filePreviewRow button {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  flex: 0 0 auto;
 }
 
 .inspector {
@@ -560,6 +641,17 @@ tbody tr:hover {
   background: #9a3b32;
 }
 
+.secondaryWideButton {
+  width: 100%;
+  border: 1px solid #cfc7bb;
+  border-radius: 8px;
+  min-height: 34px;
+  margin-top: 10px;
+  background: #fff;
+  color: #394047;
+  cursor: pointer;
+}
+
 .applySummary {
   border: 1px solid #eee8df;
   border-radius: 8px;
@@ -663,6 +755,7 @@ tbody tr:hover {
 
   .stats,
   .roadmap,
+  .worksLayout,
   .detailLayout,
   .definitionGrid {
     grid-template-columns: 1fr;

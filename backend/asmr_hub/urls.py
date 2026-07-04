@@ -18,6 +18,7 @@ urlpatterns = [
     path("api/sources/", include("apps.sources.urls")),
     path("api/baidu/", include("apps.baidu.urls")),
     path("api/downloads/", include("apps.downloads.urls")),
+    path("api/translations/", include("apps.translations.urls")),
     path("api/jobs/", include("apps.jobs.urls")),
     path("api/settings/", include("apps.settings_app.urls")),
 ]

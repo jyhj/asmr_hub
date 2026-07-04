@@ -32,10 +32,12 @@ The app is designed for localhost use only. High-risk actions remain explicit: r
 
 ```powershell
 cd F:\asmr_hub\backend
-python -m venv .venv
-.venv\Scripts\pip install -e .
-.venv\Scripts\python manage.py migrate
-.venv\Scripts\python manage.py runserver 127.0.0.1:8765
+uv sync
+uv run python manage.py migrate
+uv run python manage.py runserver 127.0.0.1:8765
+
+# in another terminal, keep queued jobs moving
+uv run python manage.py run_worker
 
 cd F:\asmr_hub\frontend
 npm install

@@ -4,7 +4,7 @@ from rest_framework import generics, status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from apps.downloads.models import DownloadTask
+from apps.downloads.models import DownloadFile, DownloadTask
 from apps.downloads.serializers import DownloadTaskSerializer
 from apps.jobs.models import Job
 from apps.jobs.serializers import JobSerializer
@@ -70,7 +70,8 @@ def create_north_plus_manifest(request):
     links = thread.get("links") if isinstance(thread.get("links"), list) else []
     if not links:
         return Response({"error": "source candidate has no visible links"}, status=status.HTTP_400_BAD_REQUEST)
-    requires_payment = bool(source.requires_payment or thread.get("requires_payment"))
+    payment_summary = thread.get("payment_summary") if isinstance(thread.get("payment_summary"), dict) else {}
+    requires_payment = bool(source.requires_payment or thread.get("requires_payment") or payment_summary.get("requires_payment"))
     task = DownloadTask.objects.create(
         work=source.work,
         source_candidate=source,
@@ -81,11 +82,13 @@ def create_north_plus_manifest(request):
             "source": "north-plus",
             "source_candidate_id": source.id,
             "requires_payment": requires_payment,
+            "payment_summary": payment_summary,
             "links": links,
             "link_count": len(links),
             "thread": thread,
         },
     )
+    _sync_north_plus_link_files(task, links)
     return Response({"download_task": DownloadTaskSerializer(task).data}, status=status.HTTP_201_CREATED)
 
 
@@ -128,3 +131,46 @@ def retry_download_task(_request, pk: int):
     task.progress = 1.0
     task.save(update_fields=["status", "error", "progress"])
     return Response(DownloadTaskSerializer(task).data)
+
+
+@api_view(["POST"])
+def scan_local_download_task(request, pk: int):
+    if not isinstance(request.data, dict):
+        return Response({"error": "payload must be an object"}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        task = DownloadTask.objects.get(pk=pk)
+    except DownloadTask.DoesNotExist:
+        return Response({"error": "download task not found"}, status=status.HTTP_404_NOT_FOUND)
+    scan_root = str(request.data.get("scan_root") or task.target_path or task.target_dir or "").strip()
+    if not scan_root:
+        return Response({"error": "download task has no target path; pass scan_root"}, status=status.HTTP_400_BAD_REQUEST)
+    job = Job.objects.create(
+        job_type="download_local_scan",
+        params_json={"download_task_id": task.id, "scan_root": scan_root, "compute_hash": bool(request.data.get("compute_hash"))},
+    )
+    task.status = "local_scan_queued"
+    task.save(update_fields=["status"])
+    return Response({"download_task": DownloadTaskSerializer(task).data, "job": JobSerializer(job).data}, status=status.HTTP_201_CREATED)
+
+
+def _sync_north_plus_link_files(task: DownloadTask, links: list[str]) -> None:
+    existing = {row.url: row for row in DownloadFile.objects.filter(task=task)}
+    for index, link in enumerate(links, start=1):
+        if not isinstance(link, str):
+            continue
+        defaults = {
+            "work": task.work,
+            "source_candidate": task.source_candidate,
+            "source": task.source,
+            "file_type": "link",
+            "title": f"link {index}",
+            "relative_path": "",
+            "status": "manual_required",
+            "metadata_json": {"index": index},
+        }
+        if link in existing:
+            for key, value in defaults.items():
+                setattr(existing[link], key, value)
+            existing[link].save(update_fields=[*defaults.keys(), "updated_at"])
+        else:
+            DownloadFile.objects.create(task=task, url=link, **defaults)

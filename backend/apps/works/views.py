@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from apps.adapters.anime_backup import AnimeBackupAdapter
 from apps.baidu.models import BaiduFile
 from apps.downloads.models import DownloadTask
+from apps.jobs.models import Job
 from apps.sources.models import SourceCandidate
 from apps.translations.models import TranslationTask
 from apps.works.models import Work
@@ -60,6 +61,60 @@ def lookup_work(request):
     return Response(WorkSerializer(work).data)
 
 
+@api_view(["POST"])
+def batch_import_works(request):
+    if not isinstance(request.data, dict):
+        return Response({"error": "payload must be an object"}, status=status.HTTP_400_BAD_REQUEST)
+    text = str(request.data.get("text") or "")
+    product_ids = _extract_product_ids(text)
+    if not product_ids:
+        return Response({"error": "no RJ/RE/VJ/BJ product IDs found"}, status=status.HTTP_400_BAD_REQUEST)
+
+    lookup_metadata = bool(request.data.get("lookup_metadata", True))
+    search_asmr_one = bool(request.data.get("search_asmr_one", False))
+    search_north_plus = bool(request.data.get("search_north_plus", False))
+
+    works = []
+    jobs = []
+    created_count = 0
+    for product_id in product_ids:
+        work, created = Work.objects.get_or_create(
+            product_id=product_id,
+            defaults={"product_type": product_id[:2], "title": product_id},
+        )
+        created_count += 1 if created else 0
+        works.append(work)
+        if lookup_metadata:
+            jobs.append(Job.objects.create(job_type="dlsite_lookup", params_json={"product_id": product_id, "work_id": work.id}))
+        if search_asmr_one:
+            jobs.append(
+                Job.objects.create(
+                    job_type="asmr_one_search",
+                    params_json={"source": "asmr_one", "query": product_id, "work_id": work.id, "product_id": product_id},
+                )
+            )
+        if search_north_plus:
+            jobs.append(
+                Job.objects.create(
+                    job_type="north_plus_search",
+                    params_json={"source": "north_plus", "query": product_id, "work_id": work.id, "product_id": product_id},
+                )
+            )
+
+    return Response(
+        {
+            "imported": len(works),
+            "created": created_count,
+            "existing": len(works) - created_count,
+            "queued_jobs": len(jobs),
+            "product_ids": product_ids,
+            "works": WorkSerializer(works, many=True).data,
+            "job_ids": [job.id for job in jobs],
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
 @api_view(["GET"])
 def work_overview(_request, pk: int):
     try:
@@ -98,6 +153,17 @@ def _normalize_product_id(raw: str) -> str | None:
     if not match:
         return None
     return f"{match.group(1).upper()}{match.group(2)}"
+
+
+def _extract_product_ids(text: str) -> list[str]:
+    seen: set[str] = set()
+    product_ids: list[str] = []
+    for match in re.finditer(r"\b(RJ|RE|VJ|BJ)\s*[-_ ]?\s*(\d{6,10})\b", text, re.IGNORECASE):
+        product_id = f"{match.group(1).upper()}{match.group(2)}"
+        if product_id not in seen:
+            seen.add(product_id)
+            product_ids.append(product_id)
+    return product_ids
 
 
 def _is_baidu_file_organized(path: str) -> bool:

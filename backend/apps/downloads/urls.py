@@ -11,4 +11,5 @@ urlpatterns = [
     path("<int:pk>/", views.DownloadTaskDetailView.as_view()),
     path("<int:pk>/execute/", views.execute_download_task),
     path("<int:pk>/retry/", views.retry_download_task),
+    path("<int:pk>/scan-local/", views.scan_local_download_task),
 ]

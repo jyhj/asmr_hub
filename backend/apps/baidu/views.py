@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+from django.conf import settings
 from rest_framework import generics, status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -112,3 +114,69 @@ def apply_remote_plan(request, pk: int):
         params_json={"plan_id": plan.id, "plan_path": plan_path, "execute": execute, "limit": limit, "audit_id": audit.id},
     )
     return Response({"job": JobSerializer(job).data, "audit_id": audit.id}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+def create_retry_plan(request, pk: int):
+    if not isinstance(request.data, dict):
+        return Response({"error": "payload must be an object"}, status=status.HTTP_400_BAD_REQUEST)
+    source_plan = OrganizePlan.objects.filter(pk=pk).first()
+    if source_plan is None:
+        return Response({"error": "plan not found"}, status=status.HTTP_404_NOT_FOUND)
+    statuses = request.data.get("statuses") or ["failed"]
+    if not isinstance(statuses, list):
+        return Response({"error": "statuses must be a list"}, status=status.HTTP_400_BAD_REQUEST)
+    results = list(OrganizeApplyResult.objects.filter(plan=source_plan, status__in=[str(item) for item in statuses])[:500])
+    if not results:
+        return Response({"error": "no apply results match requested statuses"}, status=status.HTTP_400_BAD_REQUEST)
+
+    output_dir = settings.DATA_DIR / "baidu" / "retry-plans" / f"plan-{source_plan.id}"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    jsonl_path = output_dir / "remote-asmr-retry-plan.jsonl"
+    rows = []
+    for result in results:
+        raw = result.raw_json if isinstance(result.raw_json, dict) else {}
+        row = {
+            **raw,
+            "source_path": result.source_path,
+            "target_path": result.target_path,
+            "plan_action": "move" if result.target_path else "review",
+            "review_reason": result.error or raw.get("review_reason") or "retry_from_apply_result",
+        }
+        rows.append(row)
+    with jsonl_path.open("w", encoding="utf-8") as stream:
+        for row in rows:
+            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    retry_plan = OrganizePlan.objects.create(
+        scope="baidu_remote_retry",
+        remote_root=source_plan.remote_root,
+        dry_run=True,
+        include_non_asmr=source_plan.include_non_asmr,
+        status="planned",
+        summary_json={
+            "status": "retry_plan",
+            "source_plan_id": source_plan.id,
+            "statuses": statuses,
+            "summary": {"move": sum(1 for row in rows if row.get("plan_action") == "move"), "review": sum(1 for row in rows if row.get("plan_action") != "move")},
+            "files": {"jsonl": str(jsonl_path)},
+        },
+    )
+    items = [
+        OrganizePlanItem(
+            plan=retry_plan,
+            source_path=str(row.get("source_path") or ""),
+            target_path=str(row.get("target_path") or ""),
+            action=str(row.get("plan_action") or "review"),
+            reason=str(row.get("review_reason") or ""),
+            product_id=str(row.get("source_id") or row.get("primary_id") or ""),
+            maker=str(row.get("maker") or ""),
+            title=str(row.get("title") or ""),
+            release_date=str(row.get("release_date") or ""),
+            conflict_key=str(row.get("target_path") or ""),
+            metadata_json=row,
+        )
+        for row in rows
+    ]
+    OrganizePlanItem.objects.bulk_create(items, batch_size=500)
+    return Response(OrganizePlanSerializer(retry_plan).data, status=status.HTTP_201_CREATED)

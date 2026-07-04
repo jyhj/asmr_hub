@@ -2,10 +2,13 @@ import {
   Activity,
   ArrowRight,
   CheckCircle2,
+  Clipboard,
   Database,
   Download,
+  ExternalLink,
   FolderTree,
   Languages,
+  ListTree,
   RefreshCw,
   Search,
   Settings,
@@ -14,7 +17,7 @@ import {
 import { useEffect, useState } from "react";
 import { getJson, patchJson, postJson } from "../api/client";
 
-type Page = "Dashboard" | "Works" | "Work Detail" | "Baidu" | "Downloads" | "Translations" | "Jobs" | "Settings";
+type Page = "Dashboard" | "Works" | "Work Detail" | "Baidu" | "Downloads" | "Translations" | "Pipeline" | "Jobs" | "Settings";
 type Health = { status: string; service: string };
 type HubSettings = Record<string, string>;
 type ProjectHealth = Record<string, Record<string, unknown>>;
@@ -39,7 +42,7 @@ type WorkOverview = {
   sources: SourceCandidate[];
   baidu: { matches: unknown[]; organized: boolean };
   downloads: DownloadTask[];
-  translations: unknown[];
+  translations: TranslationTask[];
   review: unknown[];
 };
 type SourceCandidate = {
@@ -61,15 +64,49 @@ type DownloadTask = {
   bytes_total: number;
   bytes_done: number;
   progress: number;
+  target_dir: string;
+  target_path: string;
+  error: string;
   manifest_json: {
     track_count?: number;
     link_count?: number;
     requires_payment?: boolean;
+    links?: string[];
+    payment_summary?: {
+      requires_payment?: boolean;
+      max_amount?: number;
+      likely_resource_payment?: boolean;
+      high_value_or_admin_payment?: boolean;
+      review_reason?: string;
+    };
     download?: {
       summary?: Record<string, number>;
       results?: Array<{ status?: string; target_path?: string; error?: string; reason?: string }>;
     };
+    local_scan?: {
+      status?: string;
+      files?: number;
+      updated?: number;
+      created?: number;
+      missing_known_files?: number;
+      bytes_total?: number;
+      scan_root?: string;
+    };
   };
+  files?: DownloadFile[];
+};
+type DownloadFile = {
+  id: number;
+  file_type: string;
+  title: string;
+  relative_path: string;
+  url: string;
+  status: string;
+  target_path: string;
+  bytes_expected: number;
+  bytes_done: number;
+  sha256: string;
+  error: string;
 };
 type Job = {
   id: number;
@@ -79,6 +116,23 @@ type Job = {
   error: string;
   created_at: string;
   started_at: string | null;
+  finished_at: string | null;
+  child_count: number;
+  result_json?: { child_summary?: Record<string, number> };
+};
+type TranslationTask = {
+  id: number;
+  work: number | null;
+  input_path: string;
+  mode: string;
+  status: string;
+  output_dir: string;
+  language: string;
+  translate_to: string;
+  settings_json: Record<string, unknown>;
+  result_json: { outputs?: string[]; status?: string };
+  error: string;
+  created_at: string;
   finished_at: string | null;
 };
 type BaiduPlan = {
@@ -111,6 +165,13 @@ type BaiduApplyResult = {
   created_at: string;
 };
 type BaiduPlanDetail = { plan: BaiduPlan; items: BaiduPlanItem[]; apply_results: BaiduApplyResult[] };
+type BatchImportResult = {
+  imported: number;
+  created: number;
+  existing: number;
+  queued_jobs: number;
+  product_ids: string[];
+};
 
 const nav = [
   [Activity, "Dashboard"],
@@ -118,6 +179,7 @@ const nav = [
   [FolderTree, "Baidu"],
   [Download, "Downloads"],
   [Languages, "Translations"],
+  [ListTree, "Pipeline"],
   [Database, "Jobs"],
   [Settings, "Settings"]
 ] as const;
@@ -133,6 +195,7 @@ export function App() {
   const [projectHealth, setProjectHealth] = useState<ProjectHealth | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [downloadTasks, setDownloadTasks] = useState<DownloadTask[]>([]);
+  const [translationTasks, setTranslationTasks] = useState<TranslationTask[]>([]);
   const [baiduPlans, setBaiduPlans] = useState<BaiduPlan[]>([]);
   const [selectedBaiduPlan, setSelectedBaiduPlan] = useState<BaiduPlanDetail | null>(null);
   const [selectedJobLog, setSelectedJobLog] = useState<string>("");
@@ -145,6 +208,7 @@ export function App() {
     refreshWorks();
     refreshJobs();
     refreshDownloadTasks();
+    refreshTranslationTasks();
     refreshBaiduPlans();
   }, []);
 
@@ -168,6 +232,22 @@ export function App() {
       await openWork(work.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function batchImportWorks(params: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await postJson<BatchImportResult>("/api/works/batch-import/", params);
+      await refreshWorks();
+      await refreshJobs();
+      return result;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -243,9 +323,46 @@ export function App() {
     if (selectedWorkId) await openWork(selectedWorkId);
   }
 
+  async function scanLocalDownloadTask(taskId: number, computeHash = false) {
+    await postJson<{ download_task: DownloadTask; job: Job }>(`/api/downloads/${taskId}/scan-local/`, { compute_hash: computeHash });
+    await refreshJobs();
+    await refreshDownloadTasks();
+    if (selectedWorkId) await openWork(selectedWorkId);
+    setPage("Jobs");
+  }
+
   async function refreshDownloadTasks() {
     const result = await getJson<DownloadTask[]>("/api/downloads/");
     setDownloadTasks(result);
+  }
+
+  async function refreshTranslationTasks() {
+    const result = await getJson<TranslationTask[]>("/api/translations/");
+    setTranslationTasks(result);
+  }
+
+  async function createTranslationTask(params: Record<string, unknown>) {
+    await postJson<{ translation_task: TranslationTask; job: Job }>("/api/translations/create/", params);
+    await refreshTranslationTasks();
+    await refreshJobs();
+    setPage("Jobs");
+  }
+
+  async function retryTranslationTask(taskId: number) {
+    await postJson<{ translation_task: TranslationTask; job: Job }>(`/api/translations/${taskId}/retry/`, {});
+    await refreshTranslationTasks();
+    await refreshJobs();
+  }
+
+  async function createPipeline(params: Record<string, unknown>) {
+    await postJson<Job>("/api/jobs/pipeline/", { template: "full_work_discovery", params });
+    await refreshJobs();
+    setPage("Jobs");
+  }
+
+  async function copyShareText(task: DownloadTask) {
+    const text = shareText(task);
+    if (text) await navigator.clipboard.writeText(text);
   }
 
   async function openJobLog(jobId: number) {
@@ -260,6 +377,11 @@ export function App() {
 
   async function retryJob(jobId: number) {
     await postJson<Job>(`/api/jobs/${jobId}/retry/`, {});
+    await refreshJobs();
+  }
+
+  async function resumePipeline(jobId: number) {
+    await postJson<{ created_job_ids: number[]; count: number }>(`/api/jobs/${jobId}/resume/`, {});
     await refreshJobs();
   }
 
@@ -288,6 +410,12 @@ export function App() {
     await refreshJobs();
     await refreshBaiduPlans();
     setPage("Jobs");
+  }
+
+  async function createBaiduRetryPlan(planId: number) {
+    const plan = await postJson<BaiduPlan>(`/api/baidu/plans/${planId}/retry-plan/`, { statuses: ["failed"] });
+    await refreshBaiduPlans();
+    await openBaiduPlan(plan.id);
   }
 
   return (
@@ -327,15 +455,16 @@ export function App() {
             jobs={jobs}
           />
         ) : null}
-        {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} /> : null}
-        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} createDownloadManifest={createDownloadManifest} createNorthPlusManifest={createNorthPlusManifest} executeDownloadTask={executeDownloadTask} retryDownloadTask={retryDownloadTask} /> : null}
+        {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} batchImportWorks={batchImportWorks} busy={busy} /> : null}
+        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} createDownloadManifest={createDownloadManifest} createNorthPlusManifest={createNorthPlusManifest} executeDownloadTask={executeDownloadTask} retryDownloadTask={retryDownloadTask} copyShareText={copyShareText} scanLocalDownloadTask={scanLocalDownloadTask} createTranslationTask={createTranslationTask} retryTranslationTask={retryTranslationTask} /> : null}
         {page === "Settings" ? (
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
-        {page === "Baidu" ? <BaiduPage plans={baiduPlans} selectedPlan={selectedBaiduPlan} refresh={refreshBaiduPlans} openPlan={openBaiduPlan} createPlan={createBaiduPlan} applyPlan={applyBaiduPlan} defaultRemoteRoot={settings.default_remote_root ?? "/同人ASMR"} /> : null}
-        {page === "Downloads" ? <DownloadsPage tasks={downloadTasks} refresh={refreshDownloadTasks} retryDownloadTask={retryDownloadTask} executeDownloadTask={executeDownloadTask} /> : null}
-        {page === "Translations" ? <Placeholder title="翻译中心" text="等待 WhisperX headless CLI 后接入转写、翻译和字幕输出。" /> : null}
-        {page === "Jobs" ? <JobsPage jobs={jobs} refreshJobs={refreshJobs} createJob={createJob} openJobLog={openJobLog} selectedJobLog={selectedJobLog} cancelJob={cancelJob} retryJob={retryJob} /> : null}
+        {page === "Baidu" ? <BaiduPage plans={baiduPlans} selectedPlan={selectedBaiduPlan} refresh={refreshBaiduPlans} openPlan={openBaiduPlan} createPlan={createBaiduPlan} applyPlan={applyBaiduPlan} createRetryPlan={createBaiduRetryPlan} defaultRemoteRoot={settings.default_remote_root ?? "/同人ASMR"} /> : null}
+        {page === "Downloads" ? <DownloadsPage tasks={downloadTasks} refresh={refreshDownloadTasks} retryDownloadTask={retryDownloadTask} executeDownloadTask={executeDownloadTask} copyShareText={copyShareText} scanLocalDownloadTask={scanLocalDownloadTask} /> : null}
+        {page === "Translations" ? <TranslationsPage tasks={translationTasks} refresh={refreshTranslationTasks} createTranslationTask={createTranslationTask} retryTranslationTask={retryTranslationTask} /> : null}
+        {page === "Pipeline" ? <PipelinePage createPipeline={createPipeline} busy={busy} /> : null}
+        {page === "Jobs" ? <JobsPage jobs={jobs} refreshJobs={refreshJobs} createJob={createJob} openJobLog={openJobLog} selectedJobLog={selectedJobLog} cancelJob={cancelJob} retryJob={retryJob} resumePipeline={resumePipeline} /> : null}
       </main>
     </div>
   );
@@ -345,12 +474,16 @@ function DownloadsPage({
   tasks,
   refresh,
   retryDownloadTask,
-  executeDownloadTask
+  executeDownloadTask,
+  copyShareText,
+  scanLocalDownloadTask
 }: {
   tasks: DownloadTask[];
   refresh: () => void;
   retryDownloadTask: (taskId: number) => void;
   executeDownloadTask: (taskId: number, limit?: number | null, confirmText?: string) => void;
+  copyShareText: (task: DownloadTask) => void;
+  scanLocalDownloadTask: (taskId: number, computeHash?: boolean) => void;
 }) {
   return (
     <section className="panel tablePanel">
@@ -367,15 +500,86 @@ function DownloadsPage({
               <td>{task.source}</td>
               <td>{task.status}</td>
               <td>{formatBytes(task.bytes_done)} / {formatBytes(task.bytes_total)}</td>
-              <td>{task.manifest_json.download?.summary ? Object.entries(task.manifest_json.download.summary).map(([key, value]) => `${key}: ${value}`).join(" · ") : `tracks ${task.manifest_json.track_count ?? 0} · links ${task.manifest_json.link_count ?? 0}`}</td>
+              <td>
+                {task.manifest_json.download?.summary ? Object.entries(task.manifest_json.download.summary).map(([key, value]) => `${key}: ${value}`).join(" · ") : `tracks ${task.manifest_json.track_count ?? 0} · links ${task.manifest_json.link_count ?? 0}`}
+                {task.files?.length ? <span className="tableHint">files {task.files.length} · {fileStatusSummary(task)}</span> : null}
+                {task.manifest_json.local_scan ? <span className="tableHint">local scan files {task.manifest_json.local_scan.files ?? 0} · missing {task.manifest_json.local_scan.missing_known_files ?? 0}</span> : null}
+                {task.target_dir ? <span className="tableHint">{task.target_dir}</span> : null}
+                {paymentLabel(task) ? <span className={task.manifest_json.payment_summary?.high_value_or_admin_payment ? "dangerText" : "tableHint"}>{paymentLabel(task)}</span> : null}
+              </td>
               <td className="rowActions">
+                {primaryShareLink(task) ? <button onClick={() => copyShareText(task)}><Clipboard size={14} />复制</button> : null}
+                {primaryShareLink(task) ? <a className="iconLink" href={primaryShareLink(task)} target="_blank"><ExternalLink size={14} />打开</a> : null}
                 <button onClick={() => retryDownloadTask(task.id)}>重试</button>
                 <button onClick={() => executeDownloadTask(task.id, 0)} disabled={task.status !== "manifest_ready"}>No-op</button>
+                <button onClick={() => scanLocalDownloadTask(task.id)} disabled={!task.target_path && !task.target_dir}>扫描</button>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+    </section>
+  );
+}
+
+function TranslationsPage({
+  tasks,
+  refresh,
+  createTranslationTask,
+  retryTranslationTask
+}: {
+  tasks: TranslationTask[];
+  refresh: () => void;
+  createTranslationTask: (params: Record<string, unknown>) => void;
+  retryTranslationTask: (taskId: number) => void;
+}) {
+  const [inputPath, setInputPath] = useState("");
+  const [outputDir, setOutputDir] = useState("");
+  const [dryRun, setDryRun] = useState(true);
+  return (
+    <section className="panel tablePanel">
+      <div className="toolbar">
+        <div><h2>翻译中心</h2><p>创建 WhisperX headless 转写/翻译任务，默认 dry-run 验证链路。</p></div>
+        <button onClick={refresh}><RefreshCw size={16} />刷新</button>
+      </div>
+      <div className="planForm translationForm">
+        <input value={inputPath} onChange={(event) => setInputPath(event.target.value)} placeholder="音频文件路径" />
+        <input value={outputDir} onChange={(event) => setOutputDir(event.target.value)} placeholder="输出目录，可空" />
+        <label className="checkboxRow"><input type="checkbox" checked={dryRun} onChange={(event) => setDryRun(event.target.checked)} />dry-run</label>
+        <button onClick={() => createTranslationTask({ input_path: inputPath, output_dir: outputDir, dry_run: dryRun })} disabled={!inputPath.trim()}><Languages size={16} />创建任务</button>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>状态</th><th>输入</th><th>输出</th><th>结果</th><th>操作</th></tr></thead>
+        <tbody>
+          {tasks.map((task) => (
+            <tr key={task.id}>
+              <td>#{task.id}</td><td>{task.status}</td><td>{task.input_path}</td><td>{task.output_dir}</td>
+              <td>{task.result_json.outputs?.length ? task.result_json.outputs.join(" · ") : task.result_json.status || task.error || "-"}</td>
+              <td className="rowActions"><button onClick={() => retryTranslationTask(task.id)}>重试</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function PipelinePage({ createPipeline, busy }: { createPipeline: (params: Record<string, unknown>) => void; busy: boolean }) {
+  const [text, setText] = useState("");
+  const [lookupMetadata, setLookupMetadata] = useState(true);
+  const [searchAsmrOne, setSearchAsmrOne] = useState(true);
+  const [searchNorthPlus, setSearchNorthPlus] = useState(true);
+  return (
+    <section className="panel batchImportPanel pipelinePanel">
+      <div>
+        <h2>Pipeline 模板</h2>
+        <p>把批量导入、元数据、来源搜索、manifest、本地扫描和 WhisperX dry-run 翻译准备串成父子任务。</p>
+      </div>
+      <textarea value={text} onChange={(event) => setText(event.target.value)} placeholder="粘贴 RJ/RE/VJ/BJ 列表或任意文本" />
+      <label className="checkboxRow"><input type="checkbox" checked={lookupMetadata} onChange={(event) => setLookupMetadata(event.target.checked)} />DLsite metadata</label>
+      <label className="checkboxRow"><input type="checkbox" checked={searchAsmrOne} onChange={(event) => setSearchAsmrOne(event.target.checked)} />asmr.one search</label>
+      <label className="checkboxRow"><input type="checkbox" checked={searchNorthPlus} onChange={(event) => setSearchNorthPlus(event.target.checked)} />north-plus search</label>
+      <button onClick={() => createPipeline({ text, lookup_metadata: lookupMetadata, search_asmr_one: searchAsmrOne, search_north_plus: searchNorthPlus })} disabled={busy || !text.trim()}><ListTree size={16} />创建 Pipeline 父任务</button>
     </section>
   );
 }
@@ -387,6 +591,7 @@ function BaiduPage({
   openPlan,
   createPlan,
   applyPlan,
+  createRetryPlan,
   defaultRemoteRoot
 }: {
   plans: BaiduPlan[];
@@ -395,6 +600,7 @@ function BaiduPage({
   openPlan: (planId: number, action?: string, applyStatus?: string) => void;
   createPlan: (params: Record<string, unknown>) => void;
   applyPlan: (planId: number, params: Record<string, unknown>) => void;
+  createRetryPlan: (planId: number) => void;
   defaultRemoteRoot: string;
 }) {
   const [listing, setListing] = useState("");
@@ -466,6 +672,7 @@ function BaiduPage({
               <input value={confirmText} onChange={(event) => setConfirmText(event.target.value)} placeholder={`EXECUTE BAIDU PLAN ${selectedPlan.plan.id}`} />
               <button className="dangerButton" onClick={() => applyPlan(selectedPlan.plan.id, { execute: true, confirm_text: confirmText })}>Execute</button>
             </div>
+            <button className="secondaryWideButton" onClick={() => createRetryPlan(selectedPlan.plan.id)} disabled={!applyCounts?.failed}>从失败项创建 Retry Plan</button>
             <div className="detailTableWrap">
               <table className="compactTable">
                 <thead><tr><th>动作</th><th>RJ</th><th>来源</th><th>目标/原因</th></tr></thead>
@@ -568,33 +775,70 @@ function Dashboard({
   );
 }
 
-function WorksPage({ works, refreshWorks, openWork }: { works: Work[]; refreshWorks: (query?: string) => void; openWork: (id: number) => void }) {
+function WorksPage({
+  works,
+  refreshWorks,
+  openWork,
+  batchImportWorks,
+  busy
+}: {
+  works: Work[];
+  refreshWorks: (query?: string) => void;
+  openWork: (id: number) => void;
+  batchImportWorks: (params: Record<string, unknown>) => Promise<BatchImportResult>;
+  busy: boolean;
+}) {
   const [query, setQuery] = useState("");
+  const [batchText, setBatchText] = useState("");
+  const [lookupMetadata, setLookupMetadata] = useState(true);
+  const [searchAsmrOne, setSearchAsmrOne] = useState(false);
+  const [searchNorthPlus, setSearchNorthPlus] = useState(false);
+  const [batchResult, setBatchResult] = useState<BatchImportResult | null>(null);
+  async function importBatch() {
+    const result = await batchImportWorks({
+      text: batchText,
+      lookup_metadata: lookupMetadata,
+      search_asmr_one: searchAsmrOne,
+      search_north_plus: searchNorthPlus
+    });
+    setBatchResult(result);
+  }
   return (
-    <section className="panel tablePanel">
-      <div className="toolbar">
-        <div>
-          <h2>作品库</h2>
-          <p>按 RJ、标题或 maker 搜索已入库作品。</p>
+    <div className="worksLayout">
+      <section className="panel tablePanel">
+        <div className="toolbar">
+          <div>
+            <h2>作品库</h2>
+            <p>按 RJ、标题或 maker 搜索已入库作品。</p>
+          </div>
+          <div className="toolbarActions">
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="RJ / title / maker" />
+            <button onClick={() => refreshWorks(query)}><Search size={16} />搜索</button>
+          </div>
         </div>
-        <div className="toolbarActions">
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="RJ / title / maker" />
-          <button onClick={() => refreshWorks(query)}><Search size={16} />搜索</button>
-        </div>
-      </div>
-      <table>
-        <thead>
-          <tr><th>RJ</th><th>标题</th><th>Maker</th><th>发售日</th><th>类型</th></tr>
-        </thead>
-        <tbody>
-          {works.map((work) => (
-            <tr key={work.id} onClick={() => openWork(work.id)}>
-              <td>{work.product_id}</td><td>{work.title}</td><td>{work.maker || "-"}</td><td>{work.release_date || "-"}</td><td>{work.content_type || "-"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
+        <table>
+          <thead>
+            <tr><th>RJ</th><th>标题</th><th>Maker</th><th>发售日</th><th>类型</th></tr>
+          </thead>
+          <tbody>
+            {works.map((work) => (
+              <tr key={work.id} onClick={() => openWork(work.id)}>
+                <td>{work.product_id}</td><td>{work.title}</td><td>{work.maker || "-"}</td><td>{work.release_date || "-"}</td><td>{work.content_type || "-"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <aside className="panel batchImportPanel">
+        <h2>批量导入</h2>
+        <textarea value={batchText} onChange={(event) => setBatchText(event.target.value)} placeholder="粘贴 RJ01234567 / RE... / VJ... / BJ...，可混在任意文本里" />
+        <label className="checkboxRow"><input type="checkbox" checked={lookupMetadata} onChange={(event) => setLookupMetadata(event.target.checked)} />排队 DLsite 元数据刷新</label>
+        <label className="checkboxRow"><input type="checkbox" checked={searchAsmrOne} onChange={(event) => setSearchAsmrOne(event.target.checked)} />排队 asmr.one 搜索</label>
+        <label className="checkboxRow"><input type="checkbox" checked={searchNorthPlus} onChange={(event) => setSearchNorthPlus(event.target.checked)} />排队 north-plus 搜索</label>
+        <button onClick={importBatch} disabled={busy || !batchText.trim()}><Database size={16} />导入并排队</button>
+        {batchResult ? <pre className="codeBox compactCode">{JSON.stringify(batchResult, null, 2)}</pre> : null}
+      </aside>
+    </div>
   );
 }
 
@@ -607,7 +851,11 @@ function WorkDetailPage({
   createDownloadManifest,
   createNorthPlusManifest,
   executeDownloadTask,
-  retryDownloadTask
+  retryDownloadTask,
+  copyShareText,
+  scanLocalDownloadTask,
+  createTranslationTask,
+  retryTranslationTask
 }: {
   overview: WorkOverview | null;
   selectedWorkId: number | null;
@@ -618,6 +866,10 @@ function WorkDetailPage({
   createNorthPlusManifest: (sourceId: number) => void;
   executeDownloadTask: (taskId: number, limit?: number | null, confirmText?: string) => void;
   retryDownloadTask: (taskId: number) => void;
+  copyShareText: (task: DownloadTask) => void;
+  scanLocalDownloadTask: (taskId: number, computeHash?: boolean) => void;
+  createTranslationTask: (params: Record<string, unknown>) => void;
+  retryTranslationTask: (taskId: number) => void;
 }) {
   const [downloadConfirm, setDownloadConfirm] = useState("");
   if (!selectedWorkId) return <Placeholder title="未选择作品" text="请从 Dashboard 查询 RJ，或从 Works 列表打开作品。" />;
@@ -664,18 +916,60 @@ function WorkDetailPage({
                 <div>
                   <strong>{task.source}</strong>
                   <span>{task.status} · {formatBytes(task.bytes_done)} / {formatBytes(task.bytes_total)} · tracks {task.manifest_json.track_count ?? 0} · links {task.manifest_json.link_count ?? 0}</span>
-                  {task.manifest_json.requires_payment ? <span className="dangerText">requires payment authorization</span> : null}
+                  {paymentLabel(task) ? <span className={task.manifest_json.payment_summary?.high_value_or_admin_payment ? "dangerText" : "tableHint"}>{paymentLabel(task)}</span> : null}
+                  {task.target_dir ? <span>{task.target_dir}</span> : null}
                   {task.manifest_json.download?.summary ? <span>{Object.entries(task.manifest_json.download.summary).map(([key, value]) => `${key}: ${value}`).join(" · ")}</span> : null}
+                  {task.manifest_json.local_scan ? <span>local scan files {task.manifest_json.local_scan.files ?? 0} · missing {task.manifest_json.local_scan.missing_known_files ?? 0}</span> : null}
+                  {task.files?.length ? <span>files {task.files.length} · {fileStatusSummary(task)}</span> : null}
+                  {task.files?.length ? (
+                    <div className="filePreviewList">
+                      {task.files.slice(0, 6).map((file) => (
+                        <div className="filePreviewRow" key={file.id}>
+                          <span>{file.status} · {file.relative_path || file.title || file.url}</span>
+                          {isTranslatableAudio(file) ? <button onClick={() => createTranslationTask({ download_file_id: file.id, dry_run: true })}><Languages size={13} />翻译 dry-run</button> : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
                   <a href={task.url} target="_blank">{task.url}</a>
                   {downloadFailures(task).length ? <span className="dangerText">失败项：{downloadFailures(task).slice(0, 3).map((row) => row.target_path || row.error || row.reason || row.status).join(" / ")}</span> : null}
                 </div>
                 {task.status === "manifest_ready" ? (
                   <div className="sourceActions">
+                    {primaryShareLink(task) ? <button onClick={() => copyShareText(task)}><Clipboard size={16} />复制链接</button> : null}
+                    {primaryShareLink(task) ? <a className="iconLink" href={primaryShareLink(task)} target="_blank"><ExternalLink size={16} />打开分享页</a> : null}
                     <button onClick={() => executeDownloadTask(task.id, 0)}>No-op</button>
                     <input value={downloadConfirm} onChange={(event) => setDownloadConfirm(event.target.value)} placeholder={`DOWNLOAD ASMR ${task.id}`} />
                     <button onClick={() => executeDownloadTask(task.id, null, downloadConfirm)}><Download size={16} />下载</button>
                   </div>
-                ) : <button onClick={() => retryDownloadTask(task.id)}>重试</button>}
+                ) : (
+                  <div className="sourceActions">
+                    {primaryShareLink(task) ? <button onClick={() => copyShareText(task)}><Clipboard size={16} />复制链接</button> : null}
+                    {primaryShareLink(task) ? <a className="iconLink" href={primaryShareLink(task)} target="_blank"><ExternalLink size={16} />打开分享页</a> : null}
+                    <button onClick={() => retryDownloadTask(task.id)}>重试</button>
+                    <button onClick={() => scanLocalDownloadTask(task.id)} disabled={!task.target_path && !task.target_dir}>扫描本地</button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {overview.translations.length ? (
+          <div className="sourceList">
+            <h3>翻译任务</h3>
+            {overview.translations.map((task) => (
+              <div className="sourceItem" key={task.id}>
+                <div>
+                  <strong>#{task.id} {task.status}</strong>
+                  <span>{task.mode} · {task.language} → {task.translate_to}</span>
+                  <span>{task.input_path}</span>
+                  <span>{task.output_dir}</span>
+                  {task.result_json.outputs?.length ? <span>{task.result_json.outputs.join(" · ")}</span> : null}
+                  {task.error ? <span className="dangerText">{task.error}</span> : null}
+                </div>
+                <div className="sourceActions">
+                  <button onClick={() => retryTranslationTask(task.id)}>重试</button>
+                </div>
               </div>
             ))}
           </div>
@@ -706,11 +1000,20 @@ function SettingsPage({
   checkProjects: () => void;
   busy: boolean;
 }) {
-  const keys = ["anime_backup_root", "crawler_project_root", "whisperx_project_root", "default_remote_root", "north_plus_browser_state"];
+  const keys = [
+    "anime_backup_root",
+    "crawler_project_root",
+    "whisperx_project_root",
+    "default_remote_root",
+    "download_root",
+    "translated_output_root",
+    "north_plus_browser_state",
+    "proxy_list"
+  ];
   return (
     <section className="panel settingsPanel">
       <div className="toolbar">
-        <div><h2>设置</h2><p>本机项目路径和默认远程目录。</p></div>
+        <div><h2>设置</h2><p>本机项目路径、下载输出目录和默认远程目录。</p></div>
         <button onClick={checkProjects} disabled={busy}><CheckCircle2 size={16} />检查项目</button>
       </div>
       <div className="settingsList">
@@ -728,7 +1031,8 @@ function JobsPage({
   openJobLog,
   selectedJobLog,
   cancelJob,
-  retryJob
+  retryJob,
+  resumePipeline
 }: {
   jobs: Job[];
   refreshJobs: () => void;
@@ -737,6 +1041,7 @@ function JobsPage({
   selectedJobLog: string;
   cancelJob: (jobId: number) => void;
   retryJob: (jobId: number) => void;
+  resumePipeline: (jobId: number) => void;
 }) {
   return (
     <div className="detailLayout">
@@ -750,15 +1055,16 @@ function JobsPage({
         </div>
         <table>
           <thead>
-            <tr><th>ID</th><th>类型</th><th>状态</th><th>进度</th><th>创建时间</th><th>操作</th></tr>
+            <tr><th>ID</th><th>类型</th><th>状态</th><th>子任务</th><th>进度</th><th>创建时间</th><th>操作</th></tr>
           </thead>
           <tbody>
             {jobs.map((job) => (
               <tr key={job.id} onClick={() => openJobLog(job.id)}>
-                <td>#{job.id}</td><td>{job.job_type}</td><td>{job.status}</td><td>{Math.round(job.progress * 100)}%</td><td>{formatDate(job.created_at)}</td>
+                <td>#{job.id}</td><td>{job.job_type}</td><td>{job.status}{job.result_json?.child_summary ? <span className="tableHint">{Object.entries(job.result_json.child_summary).map(([key, value]) => `${key}: ${value}`).join(" · ")}</span> : null}</td><td>{job.child_count || 0}</td><td>{Math.round(job.progress * 100)}%</td><td>{formatDate(job.created_at)}</td>
                 <td className="rowActions">
                   <button onClick={(event) => { event.stopPropagation(); cancelJob(job.id); }} disabled={!['queued', 'running'].includes(job.status)}>取消</button>
                   <button onClick={(event) => { event.stopPropagation(); retryJob(job.id); }}>重试</button>
+                  {job.job_type === "pipeline_template" ? <button onClick={(event) => { event.stopPropagation(); resumePipeline(job.id); }}>续跑</button> : null}
                 </td>
               </tr>
             ))}
@@ -767,7 +1073,7 @@ function JobsPage({
       </section>
       <aside className="inspector panel">
         <h2>任务日志</h2>
-        <pre className="logBox">{selectedJobLog || "选择一个任务查看日志。Worker 命令：uv run python manage.py run_worker --once"}</pre>
+        <pre className="logBox">{selectedJobLog || "选择一个任务查看日志。常驻 Worker：uv run python manage.py run_worker；单次调试：uv run python manage.py run_worker --once"}</pre>
       </aside>
     </div>
   );
@@ -793,6 +1099,37 @@ function StatusLine({ label, value, warn = false }: { label: string; value: numb
 
 function Placeholder({ title, text }: { title: string; text: string }) {
   return <section className="panel placeholder"><h2>{title}</h2><p>{text}</p></section>;
+}
+
+function primaryShareLink(task: DownloadTask) {
+  return (task.manifest_json.links ?? []).find((link) => /^https?:\/\//i.test(link)) ?? "";
+}
+
+function shareText(task: DownloadTask) {
+  const links = task.manifest_json.links ?? [];
+  if (!links.length) return "";
+  return links.join("\n");
+}
+
+function paymentLabel(task: DownloadTask) {
+  const payment = task.manifest_json.payment_summary;
+  if (!task.manifest_json.requires_payment && !payment?.requires_payment) return "";
+  if (payment?.high_value_or_admin_payment) return `requires payment review · max ${payment.max_amount ?? 0}`;
+  if (payment?.likely_resource_payment) return `small resource payment · max ${payment.max_amount ?? 0}`;
+  return "requires payment authorization";
+}
+
+function fileStatusSummary(task: DownloadTask) {
+  const summary: Record<string, number> = {};
+  for (const file of task.files ?? []) {
+    summary[file.status] = (summary[file.status] ?? 0) + 1;
+  }
+  return Object.entries(summary).map(([status, count]) => `${status}: ${count}`).join(" · ");
+}
+
+function isTranslatableAudio(file: DownloadFile) {
+  if (file.status !== "local_found" || !file.target_path) return false;
+  return /\.(mp3|wav|flac|m4a|ogg|opus|aac)$/i.test(file.target_path || file.relative_path || file.title);
 }
 
 function formatDate(value: string | null) {
