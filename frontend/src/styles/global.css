@@ -429,6 +429,10 @@ tbody tr:hover {
   overflow-wrap: anywhere;
 }
 
+.sourceItem .dangerText {
+  color: #9a3b32;
+}
+
 .inspector {
   padding: 18px;
 }

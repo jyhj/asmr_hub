@@ -59,7 +59,15 @@ type DownloadTask = {
   url: string;
   status: string;
   bytes_total: number;
+  bytes_done: number;
   progress: number;
+  manifest_json: {
+    track_count?: number;
+    download?: {
+      summary?: Record<string, number>;
+      results?: Array<{ status?: string; target_path?: string; error?: string; reason?: string }>;
+    };
+  };
 };
 type Job = {
   id: number;
@@ -219,6 +227,11 @@ export function App() {
     setPage("Jobs");
   }
 
+  async function retryDownloadTask(taskId: number) {
+    await postJson<DownloadTask>(`/api/downloads/${taskId}/retry/`, {});
+    if (selectedWorkId) await openWork(selectedWorkId);
+  }
+
   async function openJobLog(jobId: number) {
     const result = await getJson<{ log: string }>(`/api/jobs/${jobId}/logs/`);
     setSelectedJobLog(result.log || "");
@@ -296,7 +309,7 @@ export function App() {
           />
         ) : null}
         {page === "Works" ? <WorksPage works={works} refreshWorks={refreshWorks} openWork={openWork} /> : null}
-        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} createDownloadManifest={createDownloadManifest} executeDownloadTask={executeDownloadTask} /> : null}
+        {page === "Work Detail" ? <WorkDetailPage overview={overview} selectedWorkId={selectedWorkId} refresh={() => selectedWorkId && openWork(selectedWorkId)} createSourceSearch={createSourceSearch} inspectSource={inspectSource} createDownloadManifest={createDownloadManifest} executeDownloadTask={executeDownloadTask} retryDownloadTask={retryDownloadTask} /> : null}
         {page === "Settings" ? (
           <SettingsPage settings={settings} updateSetting={updateSetting} projectHealth={projectHealth} checkProjects={checkProjects} busy={busy} />
         ) : null}
@@ -523,7 +536,8 @@ function WorkDetailPage({
   createSourceSearch,
   inspectSource,
   createDownloadManifest,
-  executeDownloadTask
+  executeDownloadTask,
+  retryDownloadTask
 }: {
   overview: WorkOverview | null;
   selectedWorkId: number | null;
@@ -532,6 +546,7 @@ function WorkDetailPage({
   inspectSource: (sourceId: number) => void;
   createDownloadManifest: (sourceId: number) => void;
   executeDownloadTask: (taskId: number, limit?: number | null, confirmText?: string) => void;
+  retryDownloadTask: (taskId: number) => void;
 }) {
   const [downloadConfirm, setDownloadConfirm] = useState("");
   if (!selectedWorkId) return <Placeholder title="未选择作品" text="请从 Dashboard 查询 RJ，或从 Works 列表打开作品。" />;
@@ -574,14 +589,20 @@ function WorkDetailPage({
             <h3>下载任务</h3>
             {overview.downloads.map((task) => (
               <div className="sourceItem" key={task.id}>
-                <div><strong>{task.source}</strong><span>{task.status} · {formatBytes(task.bytes_total)}</span><a href={task.url} target="_blank">{task.url}</a></div>
+                <div>
+                  <strong>{task.source}</strong>
+                  <span>{task.status} · {formatBytes(task.bytes_done)} / {formatBytes(task.bytes_total)} · tracks {task.manifest_json.track_count ?? 0}</span>
+                  {task.manifest_json.download?.summary ? <span>{Object.entries(task.manifest_json.download.summary).map(([key, value]) => `${key}: ${value}`).join(" · ")}</span> : null}
+                  <a href={task.url} target="_blank">{task.url}</a>
+                  {downloadFailures(task).length ? <span className="dangerText">失败项：{downloadFailures(task).slice(0, 3).map((row) => row.target_path || row.error || row.reason || row.status).join(" / ")}</span> : null}
+                </div>
                 {task.status === "manifest_ready" ? (
                   <div className="sourceActions">
                     <button onClick={() => executeDownloadTask(task.id, 0)}>No-op</button>
                     <input value={downloadConfirm} onChange={(event) => setDownloadConfirm(event.target.value)} placeholder={`DOWNLOAD ASMR ${task.id}`} />
                     <button onClick={() => executeDownloadTask(task.id, null, downloadConfirm)}><Download size={16} />下载</button>
                   </div>
-                ) : null}
+                ) : <button onClick={() => retryDownloadTask(task.id)}>重试</button>}
               </div>
             ))}
           </div>
@@ -716,4 +737,8 @@ function formatBytes(value: number) {
     unit += 1;
   }
   return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
+function downloadFailures(task: DownloadTask) {
+  return (task.manifest_json.download?.results ?? []).filter((row) => row.status && !["downloaded", "dry_run"].includes(row.status));
 }

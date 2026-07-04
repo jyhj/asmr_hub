@@ -22,6 +22,11 @@ class DownloadTaskListView(generics.ListAPIView):
         return qs.order_by("-created_at")[:200]
 
 
+class DownloadTaskDetailView(generics.RetrieveAPIView):
+    queryset = DownloadTask.objects.all()
+    serializer_class = DownloadTaskSerializer
+
+
 @api_view(["POST"])
 def create_manifest_task(request):
     if not isinstance(request.data, dict):
@@ -74,3 +79,18 @@ def execute_download_task(request, pk: int):
     task.status = "download_queued"
     task.save(update_fields=["status"])
     return Response({"download_task": DownloadTaskSerializer(task).data, "job": JobSerializer(job).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+def retry_download_task(_request, pk: int):
+    try:
+        task = DownloadTask.objects.get(pk=pk)
+    except DownloadTask.DoesNotExist:
+        return Response({"error": "download task not found"}, status=status.HTTP_404_NOT_FOUND)
+    if not task.manifest_json.get("tracks"):
+        return Response({"error": "download task has no manifest tracks"}, status=status.HTTP_400_BAD_REQUEST)
+    task.status = "manifest_ready"
+    task.error = ""
+    task.progress = 1.0
+    task.save(update_fields=["status", "error", "progress"])
+    return Response(DownloadTaskSerializer(task).data)
